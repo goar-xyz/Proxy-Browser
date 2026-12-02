@@ -1109,6 +1109,49 @@ body.wv-fullscreen #bottombar{display:none !important;}
         <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;padding-top:4px"></div>
       </div>
 
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;padding-top:12px;border-top:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <div class="label">
+            <div class="label-title">Git Auto-Sync (Save Every Session .HAR to GitHub)</div>
+            <div class="label-sub" id="git-sync-status">Silent background commits via GitHub API · Recommend a private repo or dedicated branch</div>
+          </div>
+          <div class="switch" id="set-git-sync"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <label for="set-git-repo" style="font-size:11px;color:var(--text-2);font-weight:600">Repository (owner/repo)</label>
+            <input type="text" id="set-git-repo" placeholder="goar-xyz/proxy-browser-sessions" autocomplete="off" style="max-width:none">
+          </div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <label for="set-git-branch" style="font-size:11px;color:var(--text-2);font-weight:600">Branch</label>
+            <input type="text" id="set-git-branch" placeholder="har-sessions" autocomplete="off" style="max-width:none">
+          </div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <label for="set-git-dir" style="font-size:11px;color:var(--text-2);font-weight:600">Folder Path</label>
+            <input type="text" id="set-git-dir" placeholder="sessions" autocomplete="off" style="max-width:none">
+          </div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <label for="set-git-token" style="font-size:11px;color:var(--text-2);font-weight:600">GitHub PAT (Contents: Read/Write · Local only)</label>
+            <input type="password" id="set-git-token" placeholder="github_pat_… or ghp_…" autocomplete="off" style="max-width:none;background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:8px;font:inherit;outline:none;width:100%">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);cursor:pointer">
+            <input type="checkbox" id="set-git-redact" style="accent-color:var(--accent-2)">
+            <span>Strip Cookie / Authorization headers before Git push</span>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-2);cursor:pointer">
+            <input type="checkbox" id="set-git-allow-public" style="accent-color:var(--danger)">
+            <span>Allow pushing to a public repo</span>
+          </label>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-sm" id="git-sync-test-btn" type="button">Test Connection</button>
+          <button class="btn primary btn-sm" id="git-sync-now-btn" type="button">Push Active Session</button>
+          <button class="btn btn-sm" id="git-sync-all-btn" type="button">Push All Saved Sessions</button>
+        </div>
+      </div>
+
       <div class="row"><div class="label"><div class="label-title">Downloads</div></div><button class="btn btn-sm" id="manage-downloads">Manage</button></div>
       <div class="row"><div class="label"><div class="label-title">Cookies</div></div><button class="btn btn-sm" id="manage-cookies">Manage</button></div>
       <div class="row"><div class="label"><div class="label-title">History</div></div><button class="btn btn-sm" id="manage-history">Manage</button></div>
@@ -6513,6 +6556,8 @@ PB.register('Palette', {
       { label: 'Share / Export Browser Sync Snapshot', tag: 'Sync', run: () => PB.Sync.shareSyncSnapshot() },
       { label: 'Download Current Session Full .HAR', tag: 'HAR', run: () => SessionHarVault.downloadSessionHar() },
       { label: 'Download All Saved Session .HAR Files (.ZIP)', tag: 'HAR', run: () => SessionHarVault.downloadAllSessionsZip() },
+      { label: 'Push Current Session .HAR to GitHub', tag: 'Git', run: () => { if(window.GitHarSync) GitHarSync.pushActiveSession({ manual: true }); } },
+      { label: 'Push All Saved Session .HAR Files to GitHub', tag: 'Git', run: () => { if(window.GitHarSync) GitHarSync.pushAllSavedSessions(); } },
       { label: 'Test WebGPU Compute Pipeline', tag: 'GPU', run: () => { openSettings(); document.getElementById('webgpu-test-btn')?.click(); } },
       { label: 'Clear Browser Cache', tag: 'Data', run: () => FreshSessionCacheEngine.clearCache({ isFreshSession: false }) },
       { label: 'Print Active Page', tag: 'Page', run: () => { const t = getActiveTab(); if(t && t.webView) t.webView.printCurrentPage(); } },
@@ -7616,6 +7661,7 @@ function hydrateSettings(){
   setSwitch('#set-clear-cache-session', s.clearCacheOnFreshSession !== false);
   setSwitch('#set-auto-har', s.autoHar !== false);
   setSwitch('#set-har-bodies', s.harBodies !== false);
+  if(typeof GitHarSync !== 'undefined') GitHarSync.hydrateUI();
   if(typeof SessionHarVault !== 'undefined') SessionHarVault.renderSessionsList();
   if($('#set-ua-preset'))$('#set-ua-preset').value=s.uaPreset;
   if(window.PB && PB.ScramjetSW) PB.ScramjetSW.updateStatusUI();
@@ -13185,10 +13231,10 @@ const SessionHarVault = window.SessionHarVault = {
 
       // Flush transparently on tab background / close (never intrusive)
       window.addEventListener('visibilitychange', () => {
-        if(document.visibilityState === 'hidden') this.saveCurrentSession({ mirrorDisk: true }).catch(() => {});
+        if(document.visibilityState === 'hidden') this.saveCurrentSession({ mirrorDisk: true, flushGit: true, keepalive: true }).catch(() => {});
       });
       window.addEventListener('pagehide', () => {
-        this.saveCurrentSession({ mirrorDisk: true }).catch(() => {});
+        this.saveCurrentSession({ mirrorDisk: true, flushGit: true, keepalive: true }).catch(() => {});
       });
 
       await this.saveCurrentSession();
@@ -13316,6 +13362,10 @@ const SessionHarVault = window.SessionHarVault = {
 
       if(this.dirHandle && (opts.mirrorDisk || harObj.log.entries.length > 0)){
         this.mirrorToLinkedFolderSilently(meta, harJson).catch(() => {});
+      }
+      if(typeof GitHarSync !== 'undefined' && GitHarSync.isEnabled() && harObj.log.entries.length > 0){
+        if(opts.flushGit) GitHarSync.pushSessionData(meta, harJson, { keepalive: !!opts.keepalive }).catch(() => {});
+        else GitHarSync.schedulePush(meta, harJson);
       }
       return { meta, harJson, harObj };
     }catch(_){
@@ -13596,6 +13646,485 @@ const SessionHarVault = window.SessionHarVault = {
     container.querySelectorAll('[data-del-session]').forEach(btn => {
       btn.onclick = () => this.deleteSessionByUuid(btn.getAttribute('data-del-session'));
     });
+  }
+};
+
+/* ===================== TRANSPARENT GIT AUTO-SYNC ENGINE (GITHUB REST API) ===================== */
+const GitHarSync = window.GitHarSync = {
+  CFG_KEY: 'pb.git_sync.cfg.v1',
+  TOKEN_KEY: 'pb.git_sync.token', // Kept strictly outside state.settings so PAT is NEVER exported in .har or _sessionState
+  SHA_KEY: 'pb.git_sync.shas.v1',
+  MIN_PUSH_INTERVAL_MS: 20000,
+  MAX_GIT_HAR_BYTES: 12 * 1024 * 1024, // 12 MB soft cap for reliable GitHub Contents API commits
+  SENSITIVE_HEADERS: new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key', 'x-auth-token']),
+
+  cfg: {
+    enabled: false,
+    repo: '',
+    branch: 'har-sessions',
+    dir: 'sessions',
+    redact: false,
+    allowPublic: false
+  },
+  _shaCache: {},
+  _repoPrivacyCache: new Map(),
+  _branchReadyCache: new Set(),
+  _lastPushedCount: new Map(),
+  _lastPushAt: 0,
+  _pushTimer: null,
+  _pendingPayload: null,
+  _inFlight: false,
+  _lastStatus: '',
+
+  getToken(){
+    try{ return String(localStorage.getItem(this.TOKEN_KEY) || '').trim(); }
+    catch(_){ return ''; }
+  },
+
+  setToken(tok){
+    const clean = String(tok || '').trim();
+    try{
+      if(clean) localStorage.setItem(this.TOKEN_KEY, clean);
+      else localStorage.removeItem(this.TOKEN_KEY);
+    }catch(_){}
+    this._repoPrivacyCache.clear();
+    this._branchReadyCache.clear();
+  },
+
+  loadConfig(){
+    try{
+      const saved = JSON.parse(localStorage.getItem(this.CFG_KEY) || 'null');
+      if(saved && typeof saved === 'object'){
+        this.cfg = Object.assign({
+          enabled: false,
+          repo: '',
+          branch: 'har-sessions',
+          dir: 'sessions',
+          redact: false,
+          allowPublic: false
+        }, saved);
+      }
+      const shas = JSON.parse(localStorage.getItem(this.SHA_KEY) || 'null');
+      if(shas && typeof shas === 'object') this._shaCache = shas;
+    }catch(_){}
+  },
+
+  saveConfig(){
+    try{ localStorage.setItem(this.CFG_KEY, JSON.stringify(this.cfg)); }catch(_){}
+  },
+
+  saveShaCache(){
+    try{
+      const keys = Object.keys(this._shaCache);
+      if(keys.length > 120){
+        keys.slice(0, keys.length - 120).forEach(k => delete this._shaCache[k]);
+      }
+      localStorage.setItem(this.SHA_KEY, JSON.stringify(this._shaCache));
+    }catch(_){}
+  },
+
+  parseRepoSpec(raw){
+    const clean = String(raw || '').trim()
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\.git$/i, '')
+      .replace(/^\/+|\/+$/g, '');
+    const parts = clean.split('/').filter(Boolean);
+    if(parts.length !== 2) return null;
+    if(!/^[A-Za-z0-9_.-]+$/.test(parts[0]) || !/^[A-Za-z0-9_.-]+$/.test(parts[1])) return null;
+    return { owner: parts[0], repo: parts[1], full: parts[0] + '/' + parts[1] };
+  },
+
+  isConfigured(){
+    return Boolean(this.parseRepoSpec(this.cfg.repo) && this.getToken());
+  },
+
+  isEnabled(){
+    return Boolean(this.cfg.enabled && !state.incognito && state.settings.autoHar !== false && this.isConfigured());
+  },
+
+  utf8ToBase64(str){
+    const bytes = new TextEncoder().encode(String(str || ''));
+    const chunkSize = 0x8000;
+    const parts = [];
+    for(let i = 0; i < bytes.length; i += chunkSize){
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+    }
+    return btoa(parts.join(''));
+  },
+
+  setStatus(msg){
+    this._lastStatus = String(msg || '');
+    const el = document.getElementById('git-sync-status');
+    if(el) el.textContent = this._lastStatus;
+  },
+
+  async ghRequest(apiPath, opts = {}){
+    const token = this.getToken();
+    if(!token) throw new Error('GitHub PAT is not set');
+    const headers = Object.assign({
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28'
+    }, opts.headers || {});
+    const fetchOpts = {
+      method: opts.method || 'GET',
+      headers,
+      cache: 'no-store'
+    };
+    if(opts.body !== undefined){
+      headers['Content-Type'] = 'application/json';
+      fetchOpts.body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
+    }
+    if(opts.keepalive && (!fetchOpts.body || fetchOpts.body.length < 60000)){
+      fetchOpts.keepalive = true;
+    }
+    const resp = await fetch('https://api.github.com' + apiPath, fetchOpts);
+    let data = null;
+    try{ data = await resp.json(); }catch(_){}
+    return { ok: resp.ok, status: resp.status, data };
+  },
+
+  async verifyRepo(spec){
+    const cached = this._repoPrivacyCache.get(spec.full);
+    if(cached) return cached;
+    const res = await this.ghRequest(`/repos/${spec.owner}/${spec.repo}`);
+    if(!res.ok){
+      const detail = (res.data && res.data.message) ? res.data.message : ('HTTP ' + res.status);
+      throw new Error(`Repo check failed (${detail})`);
+    }
+    const info = {
+      isPrivate: Boolean(res.data && res.data.private),
+      defaultBranch: (res.data && res.data.default_branch) || 'main'
+    };
+    this._repoPrivacyCache.set(spec.full, info);
+    return info;
+  },
+
+  async ensureBranch(spec, branch, defaultBranch){
+    const cacheKey = `${spec.full}@${branch}`;
+    if(this._branchReadyCache.has(cacheKey)) return true;
+    const refCheck = await this.ghRequest(`/repos/${spec.owner}/${spec.repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+    if(refCheck.ok){
+      this._branchReadyCache.add(cacheKey);
+      return true;
+    }
+    if(refCheck.status === 404 || refCheck.status === 409){
+      const baseRef = await this.ghRequest(`/repos/${spec.owner}/${spec.repo}/git/ref/heads/${encodeURIComponent(defaultBranch || 'main')}`);
+      if(baseRef.ok && baseRef.data && baseRef.data.object && baseRef.data.object.sha){
+        const createRes = await this.ghRequest(`/repos/${spec.owner}/${spec.repo}/git/refs`, {
+          method: 'POST',
+          body: { ref: 'refs/heads/' + branch, sha: baseRef.data.object.sha }
+        });
+        if(createRes.ok || createRes.status === 422){
+          this._branchReadyCache.add(cacheKey);
+          return true;
+        }
+      }else if(baseRef.status === 409 || baseRef.status === 404){
+        // Empty repository — GitHub will initialize branch on first Contents API PUT
+        return false;
+      }
+    }
+    return false;
+  },
+
+  prepareHarJsonForGit(rawHarJson){
+    let jsonStr = String(rawHarJson || '');
+    const needRedact = Boolean(this.cfg.redact);
+    const needTrim = jsonStr.length > this.MAX_GIT_HAR_BYTES;
+    if(!needRedact && !needTrim) return jsonStr;
+
+    try{
+      const obj = JSON.parse(jsonStr);
+      if(obj && obj.log && Array.isArray(obj.log.entries)){
+        if(needRedact){
+          obj.log.entries.forEach(entry => {
+            if(entry && entry.request){
+              if(Array.isArray(entry.request.headers)){
+                entry.request.headers = entry.request.headers.map(h =>
+                  h && this.SENSITIVE_HEADERS.has(String(h.name || '').toLowerCase())
+                    ? { name: h.name, value: '[REDACTED]' }
+                    : h
+                );
+              }
+              entry.request.cookies = [];
+            }
+            if(entry && entry.response){
+              if(Array.isArray(entry.response.headers)){
+                entry.response.headers = entry.response.headers.map(h =>
+                  h && this.SENSITIVE_HEADERS.has(String(h.name || '').toLowerCase())
+                    ? { name: h.name, value: '[REDACTED]' }
+                    : h
+                );
+              }
+              entry.response.cookies = [];
+            }
+          });
+          if(obj.log._sessionState){
+            obj.log._sessionState = Object.assign({}, obj.log._sessionState, { cookieJar: [], originStorage: {} });
+          }
+        }
+        if(needTrim){
+          // Keep full URLs, headers, cookies, timings; trim oversized bodies on older entries to fit GitHub API comfortably
+          const keepFullTail = 80;
+          const total = obj.log.entries.length;
+          for(let i = 0; i < total; i++){
+            const c = obj.log.entries[i] && obj.log.entries[i].response && obj.log.entries[i].response.content;
+            if(c && typeof c.text === 'string'){
+              const limit = (i >= total - keepFullTail) ? 65536 : 4096;
+              if(c.text.length > limit){
+                c.text = c.text.slice(0, limit);
+              }
+            }
+          }
+        }
+      }
+      return JSON.stringify(obj);
+    }catch(_){
+      return jsonStr;
+    }
+  },
+
+  buildRepoFilePath(meta){
+    const dir = String(this.cfg.dir || 'sessions').trim().replace(/^\/+|\/+$/g, '');
+    const fname = SessionHarVault.formatHarFilename(meta.sessionUuid, meta.createdAt);
+    return dir ? `${dir}/${fname}` : fname;
+  },
+
+  async pushSessionData(meta, rawHarJson, opts = {}){
+    const spec = this.parseRepoSpec(this.cfg.repo);
+    if(!spec) throw new Error('Invalid repository format (expected owner/repo)');
+    if(!this.getToken()) throw new Error('GitHub PAT required');
+
+    const repoInfo = await this.verifyRepo(spec);
+    if(!repoInfo.isPrivate && !this.cfg.allowPublic){
+      const warn = `Blocked push to public repo ${spec.full} (use a private repo or enable "Allow pushing to a public repo")`;
+      this.setStatus(warn);
+      if(opts.manual) showError('Public Repository Protection', warn + ' — HAR files contain session cookies and headers.');
+      return false;
+    }
+
+    const branch = String(this.cfg.branch || repoInfo.defaultBranch || 'har-sessions').trim();
+    const branchExists = await this.ensureBranch(spec, branch, repoInfo.defaultBranch);
+    const filePath = this.buildRepoFilePath(meta);
+    const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
+    const shaKey = `${spec.full}@${branch}:${filePath}`;
+    let fileSha = this._shaCache[shaKey] || '';
+
+    if(!fileSha && branchExists){
+      const existing = await this.ghRequest(`/repos/${spec.owner}/${spec.repo}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`);
+      if(existing.ok && existing.data && existing.data.sha){
+        fileSha = existing.data.sha;
+        this._shaCache[shaKey] = fileSha;
+      }
+    }
+
+    const preparedJson = this.prepareHarJsonForGit(rawHarJson);
+    const contentB64 = this.utf8ToBase64(preparedJson);
+    const entryCount = meta.entryCount || 0;
+    const domainsTxt = Array.isArray(meta.domains) && meta.domains.length ? (' · ' + meta.domains.slice(0, 3).join(', ')) : '';
+    const commitMsg = `HAR session ${String(meta.sessionUuid).slice(0, 8)} (${entryCount} reqs${domainsTxt})`;
+
+    const doPut = async (shaVal) => {
+      const payload = { message: commitMsg, content: contentB64 };
+      if(branchExists || branch) payload.branch = branch;
+      if(shaVal) payload.sha = shaVal;
+      return this.ghRequest(`/repos/${spec.owner}/${spec.repo}/contents/${encodedPath}`, {
+        method: 'PUT',
+        body: payload,
+        keepalive: !!opts.keepalive
+      });
+    };
+
+    let putRes = await doPut(fileSha);
+    // Automatic 409 SHA conflict recovery (e.g., updated from another tab)
+    if(putRes.status === 409 || putRes.status === 422){
+      const refetched = await this.ghRequest(`/repos/${spec.owner}/${spec.repo}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`);
+      if(refetched.ok && refetched.data && refetched.data.sha){
+        fileSha = refetched.data.sha;
+        putRes = await doPut(fileSha);
+      }
+    }
+
+    if(!putRes.ok){
+      const detail = (putRes.data && putRes.data.message) ? putRes.data.message : ('HTTP ' + putRes.status);
+      this.setStatus(`Git sync error: ${detail}`);
+      throw new Error(detail);
+    }
+
+    if(putRes.data && putRes.data.content && putRes.data.content.sha){
+      this._shaCache[shaKey] = putRes.data.content.sha;
+      this.saveShaCache();
+    }
+    this._branchReadyCache.add(`${spec.full}@${branch}`);
+    this._lastPushedCount.set(meta.sessionUuid, entryCount);
+    this._lastPushAt = Date.now();
+    const nowTime = new Date().toLocaleTimeString();
+    this.setStatus(`Synced ${filePath} (${entryCount} reqs · ${formatBytes(preparedJson.length)}) to ${spec.full}@${branch} at ${nowTime}`);
+    return true;
+  },
+
+  schedulePush(meta, harJson){
+    if(!this.isEnabled()) return;
+    const prevCount = this._lastPushedCount.get(meta.sessionUuid) || 0;
+    if(meta.entryCount <= prevCount) return;
+    this._pendingPayload = { meta, harJson };
+    const elapsed = Date.now() - this._lastPushAt;
+    const delay = elapsed >= this.MIN_PUSH_INTERVAL_MS ? 2500 : (this.MIN_PUSH_INTERVAL_MS - elapsed);
+    clearTimeout(this._pushTimer);
+    this._pushTimer = setTimeout(() => this._drainPending(), delay);
+  },
+
+  async _drainPending(){
+    if(this._inFlight || !this._pendingPayload || !this.isEnabled()) return;
+    const job = this._pendingPayload;
+    this._pendingPayload = null;
+    this._inFlight = true;
+    try{
+      await this.pushSessionData(job.meta, job.harJson);
+    }catch(_){
+      // Silent in background — status line updated without interrupting browsing
+    }finally{
+      this._inFlight = false;
+      if(this._pendingPayload){
+        this._pushTimer = setTimeout(() => this._drainPending(), this.MIN_PUSH_INTERVAL_MS);
+      }
+    }
+  },
+
+  async testConnection(){
+    const spec = this.parseRepoSpec(this.cfg.repo);
+    if(!spec){ this.setStatus('Enter a repository in owner/repo format (e.g. goar-xyz/proxy-browser-sessions)'); return false; }
+    if(!this.getToken()){ this.setStatus('Enter a GitHub Personal Access Token (Contents: Read & Write)'); return false; }
+    this.setStatus(`Testing GitHub API access to ${spec.full}…`);
+    try{
+      this._repoPrivacyCache.delete(spec.full);
+      const info = await this.verifyRepo(spec);
+      const branch = String(this.cfg.branch || info.defaultBranch || 'har-sessions').trim();
+      const privacyTag = info.isPrivate ? 'Private repo ✓' : 'PUBLIC repo (warning: HAR files contain cookies/tokens!)';
+      this.setStatus(`Connected to ${spec.full} (${privacyTag} · target branch: ${branch})`);
+      return true;
+    }catch(err){
+      this.setStatus(`Connection failed: ${String((err && err.message) || err)}`);
+      return false;
+    }
+  },
+
+  async pushActiveSession(opts = {}){
+    try{
+      this.setStatus('Saving and pushing active session .HAR to GitHub…');
+      const saved = await SessionHarVault.saveCurrentSession();
+      if(!saved || !saved.meta || !saved.harJson){
+        const { harObj, sessionState } = SessionHarVault.buildCurrentHarDocument();
+        const harJson = JSON.stringify(harObj);
+        const meta = {
+          sessionUuid: SessionHarVault.sessionUuid,
+          createdAt: sessionState.createdAt,
+          updatedAt: sessionState.updatedAt,
+          entryCount: harObj.log.entries.length,
+          byteSize: harJson.length,
+          domains: SessionHarVault.extractTopDomains(harObj.log.entries)
+        };
+        return await this.pushSessionData(meta, harJson, { manual: !!opts.manual });
+      }
+      return await this.pushSessionData(saved.meta, saved.harJson, { manual: !!opts.manual });
+    }catch(err){
+      if(opts.manual) showError('Git Sync Error', String((err && err.message) || err));
+      return false;
+    }
+  },
+
+  async pushAllSavedSessions(){
+    const btn = document.getElementById('git-sync-all-btn');
+    if(btn){ btn.disabled = true; btn.textContent = 'Pushing…'; }
+    try{
+      await SessionHarVault.saveCurrentSession();
+      const list = await HarVaultDB.listMeta();
+      if(!list.length){
+        this.setStatus('No saved HAR sessions found in IndexedDB.');
+        return false;
+      }
+      let okCount = 0;
+      for(let i = 0; i < list.length; i++){
+        const meta = list[i];
+        const harJson = await HarVaultDB.getHarJson(meta.sessionUuid);
+        if(!harJson) continue;
+        this.setStatus(`Pushing session ${i + 1}/${list.length} (${String(meta.sessionUuid).slice(0, 8)})…`);
+        const ok = await this.pushSessionData(meta, harJson, { manual: true });
+        if(!ok) break;
+        okCount++;
+        if(i < list.length - 1) await new Promise(r => setTimeout(r, 350));
+      }
+      this.setStatus(`Pushed ${okCount}/${list.length} saved session .HAR file(s) to ${this.cfg.repo}@${this.cfg.branch || 'har-sessions'}`);
+      return okCount > 0;
+    }catch(err){
+      showError('Git Sync Error', String((err && err.message) || err));
+      return false;
+    }finally{
+      if(btn){ btn.disabled = false; btn.textContent = 'Push All Saved Sessions'; }
+    }
+  },
+
+  hydrateUI(){
+    setSwitch('#set-git-sync', !!this.cfg.enabled);
+    if($('#set-git-repo')) $('#set-git-repo').value = this.cfg.repo || '';
+    if($('#set-git-branch')) $('#set-git-branch').value = this.cfg.branch || 'har-sessions';
+    if($('#set-git-dir')) $('#set-git-dir').value = this.cfg.dir || 'sessions';
+    if($('#set-git-token')) $('#set-git-token').value = this.getToken();
+    if($('#set-git-redact')) $('#set-git-redact').checked = !!this.cfg.redact;
+    if($('#set-git-allow-public')) $('#set-git-allow-public').checked = !!this.cfg.allowPublic;
+    if(this._lastStatus){
+      this.setStatus(this._lastStatus);
+    }else if(this.isEnabled()){
+      this.setStatus(`Auto-sync active -> ${this.cfg.repo}@${this.cfg.branch || 'har-sessions'}/${this.cfg.dir || 'sessions'}`);
+    }else{
+      this.setStatus('Silent background commits via GitHub API · Recommend a private repo or dedicated branch');
+    }
+  },
+
+  init(){
+    this.loadConfig();
+    bindSwitch('#set-git-sync', (on) => {
+      this.cfg.enabled = on;
+      this.saveConfig();
+      if(on && this.isConfigured()){
+        this.setStatus(`Auto-sync enabled -> ${this.cfg.repo}@${this.cfg.branch || 'har-sessions'}/${this.cfg.dir || 'sessions'}`);
+        if(HarTrafficRecorder.entries.length > 0) this.pushActiveSession({ manual: false });
+      }else if(on){
+        this.setStatus('Enter owner/repo and a GitHub PAT below to activate Git auto-sync');
+      }else{
+        this.setStatus('Git auto-sync paused (sessions still saved locally in IndexedDB)');
+      }
+    });
+    if($('#set-git-repo')) $('#set-git-repo').onchange = (e) => {
+      this.cfg.repo = e.target.value.trim();
+      this._repoPrivacyCache.clear();
+      this._branchReadyCache.clear();
+      this.saveConfig();
+    };
+    if($('#set-git-branch')) $('#set-git-branch').onchange = (e) => {
+      this.cfg.branch = e.target.value.trim() || 'har-sessions';
+      this._branchReadyCache.clear();
+      this.saveConfig();
+    };
+    if($('#set-git-dir')) $('#set-git-dir').onchange = (e) => {
+      this.cfg.dir = e.target.value.trim().replace(/^\/+|\/+$/g, '') || 'sessions';
+      this.saveConfig();
+    };
+    if($('#set-git-token')) $('#set-git-token').onchange = (e) => {
+      this.setToken(e.target.value);
+    };
+    if($('#set-git-redact')) $('#set-git-redact').onchange = (e) => {
+      this.cfg.redact = !!e.target.checked;
+      this.saveConfig();
+    };
+    if($('#set-git-allow-public')) $('#set-git-allow-public').onchange = (e) => {
+      this.cfg.allowPublic = !!e.target.checked;
+      this.saveConfig();
+    };
+    if($('#git-sync-test-btn')) $('#git-sync-test-btn').onclick = () => this.testConnection();
+    if($('#git-sync-now-btn')) $('#git-sync-now-btn').onclick = () => this.pushActiveSession({ manual: true });
+    if($('#git-sync-all-btn')) $('#git-sync-all-btn').onclick = () => this.pushAllSavedSessions();
+    this.hydrateUI();
   }
 };
 
@@ -14454,6 +14983,7 @@ async function init(){
   SelfHealingSupervisor.start();
   bootEngine(getWispList());
   WorkerPoolEngine.init();
+  GitHarSync.init();
   SessionHarVault.init();
 
   // Wait briefly for Scramjet SW initialization before restoring/opening URLs so SW mode activates on first navigation
