@@ -1056,6 +1056,16 @@ body.wv-fullscreen #bottombar{display:none !important;}
       </div>
       <div class="row">
         <div class="label">
+          <div class="label-title">BareMux Transport</div>
+          <div class="label-sub">Libcurl fixes YouTube/Google HTTP/2 errors and supports custom HTTP/SOCKS5 proxies over Wisp</div>
+        </div>
+        <select id="set-sw-transport" style="max-width:210px">
+          <option value="libcurl">Libcurl (Recommended)</option>
+          <option value="epoxy">Epoxy (Hyper)</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="label">
           <div class="label-title">Browser Sync Mode</div>
           <div class="label-sub" id="sync-status-sub">Live cross-window sync via BroadcastChannel + Web Share export</div>
         </div>
@@ -2111,7 +2121,8 @@ const ENGINE = {
   libcurlCdn: "https://cdn.jsdelivr.net/npm/libcurl.js@0.7.4/libcurl_full.js",
   libcurlFallbacks: ["https://cdn.jsdelivr.net/npm/libcurl.js@0.7.4/libcurl_full.js", "https://unpkg.com/libcurl.js@0.7.4/libcurl_full.js", "https://cdn.jsdelivr.net/npm/libcurl.js@latest/libcurl_full.js"],
   libcurlMjs: "https://cdn.jsdelivr.net/npm/libcurl.js@0.7/libcurl_full.mjs",
-  epoxyMjs: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
+  libcurlTransportMjs: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/libcurl-transport@1.5.2/dist/index.mjs",
+  epoxyMjs: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.29/dist/index.mjs",
   erudaCdn: "https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.js",
   proxyListUrl: "https://thordata.github.io/awesome-free-proxy-list/data/links/http.txt",
   proxyTestUrl: "http://example.com/",
@@ -2665,6 +2676,7 @@ const state = {
     disableContextMenu:store.get('s.disablectx',false),
     voiceChat:store.get('s.voicechat',true),
     engineMode:store.get('s.enginemode','auto'),
+    swTransport:store.get('s.swtransport','libcurl'),
     showTabStrip:store.get('s.tabstrip',false),
     showShortcuts:store.get('s.shortcuts',true),
     vkbMode:store.get('s.vkbmode','off')
@@ -4160,8 +4172,12 @@ function buildProxyOptionsList(container,onClose){
     const isAct = p.isCustomMap ? true : (!(state.customLocation && state.customLocation.enabled) && current===p.url);
     const opt=document.createElement('div');
     opt.className='proxy-option'+(isAct?' active':'');
+    const isRealProxy = /^(https?|socks5h?|socks4a?):\/\//i.test(p.url || '');
+    const subTxt = isRealProxy
+      ? `${p.url.split('://')[0].toUpperCase()} Proxy · ${p.url.replace(/^[a-z0-9]+:\/\/(?:[^@]+@)?/i,'')}`
+      : (p.tz || p.cc);
     opt.innerHTML=`<div class="flag" style='background-image:${getFlagCssUrl(p.cc||p.flag)}'></div>
-      <div class="meta"><div class="country">${escapeHtml(p.country)} · ${escapeHtml(p.city)}</div><div class="city">${escapeHtml(p.tz || p.cc)}</div></div>
+      <div class="meta"><div class="country">${escapeHtml(p.country)} · ${escapeHtml(p.city)}</div><div class="city">${escapeHtml(subTxt)}</div></div>
       ${isAct?'<div class="check">'+svg('check')+'</div>':''}`;
     opt.onclick=()=>{
       if(!p.isCustomMap) setActiveProxy(p.url);
@@ -4199,12 +4215,15 @@ function updateProxyDropdown(){
 
 function selectFastestProxyNode(){}
 
-function setActiveProxy(url){
+async function setActiveProxy(url){
   state.customLocation=null;
   store.del('s.customlocation');
   state.activeProxy=url||ENGINE.socks5Nodes[0].url;
   store.set('s.activeproxy',state.activeProxy);
   updateProxyDropdown();
+  if(window.PB && PB.ScramjetSW && PB.ScramjetSW.ready){
+    await PB.ScramjetSW.applyTransport().catch(()=>{});
+  }
   const tab=getActiveTab();
   if(tab&&tab.url!=='about:blank')tab.navigate(tab.url,'GET',null,false);
 }
@@ -5976,8 +5995,61 @@ PB.register('ScramjetSW', {
   prefix: '/scramjet/',
   activeWisp: '',
   activeWispMs: null,
+  activeTransportName: 'libcurl',
+  activeProxyRoute: '',
   lastError: null,
   _frames: new WeakMap(),
+
+  getLibcurlProxyOption(rawProxy){
+    const raw = String(rawProxy !== undefined ? rawProxy : (state.activeProxy || '')).trim();
+    if(!raw || raw.startsWith('loc:') || raw.startsWith('custom:')) return '';
+    let norm = raw;
+    if(/^socks5:\/\//i.test(norm)) norm = norm.replace(/^socks5:\/\//i, 'socks5h://');
+    else if(/^socks4:\/\//i.test(norm)) norm = norm.replace(/^socks4:\/\//i, 'socks4a://');
+    try{
+      const parsed = new URL(norm);
+      if(['socks5h:', 'socks4a:', 'http:'].includes(parsed.protocol)) return norm;
+    }catch(_){}
+    return '';
+  },
+
+  async applyTransport(wispOverride){
+    if(!this.connection) return false;
+    const rawWisp = wispOverride || this.activeWisp || state.settings.customWisp || ENGINE.wispUrls[0] || 'wss://wisp.mercurywork.shop/';
+    const wispUrl = rawWisp.endsWith('/') ? rawWisp : (rawWisp + '/');
+    const proxyOpt = this.getLibcurlProxyOption(state.activeProxy);
+    const wantEpoxy = state.settings.swTransport === 'epoxy' && !proxyOpt;
+
+    const tryLibcurl = async () => {
+      const opts = { wisp: wispUrl };
+      if(proxyOpt) opts.proxy = proxyOpt;
+      const localTransportUrl = new URL(this.basePath + 'engine/libcurl-transport.mjs', location.origin).href;
+      await this.connection.setTransport(localTransportUrl, [opts]);
+      this.activeTransportName = 'libcurl';
+      this.activeProxyRoute = proxyOpt;
+    };
+
+    const tryEpoxy = async () => {
+      await this.connection.setTransport(
+        ENGINE.epoxyMjs || 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.29/dist/index.mjs',
+        [{ wisp: wispUrl }]
+      );
+      this.activeTransportName = 'epoxy';
+      this.activeProxyRoute = '';
+    };
+
+    if(wantEpoxy){
+      try{ await tryEpoxy(); }
+      catch(_){ await tryLibcurl(); }
+    }else{
+      try{ await tryLibcurl(); }
+      catch(_){ await tryEpoxy(); }
+    }
+    this.activeWisp = wispUrl;
+    this.syncConfig();
+    this.updateStatusUI();
+    return true;
+  },
 
   getBasePath(){
     const p = location.pathname || '/';
@@ -6115,10 +6187,7 @@ PB.register('ScramjetSW', {
       this.activeWispMs = best.ms;
 
       this.connection = new window.BareMux.BareMuxConnection(this.basePath + 'bareworker.js');
-      await this.connection.setTransport(
-        ENGINE.epoxyMjs || 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs',
-        [{ wisp: wispUrl }]
-      );
+      await this.applyTransport(wispUrl);
 
       this.ready = true;
       this.mode = 'scramjet-sw';
@@ -6174,11 +6243,7 @@ PB.register('ScramjetSW', {
     this.activeWispMs = probe.ok ? probe.ms : null;
     if(this.ready && this.connection){
       try{
-        await this.connection.setTransport(
-          ENGINE.epoxyMjs || 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs',
-          [{ wisp: norm }]
-        );
-        this.syncConfig();
+        await this.applyTransport(norm);
       }catch(err){
         this.lastError = String(err && err.message || err);
       }
@@ -6225,9 +6290,13 @@ PB.register('ScramjetSW', {
       return;
     }
     if(this.ready){
-      if(el) el.textContent = `Active: Scramjet Service Worker (${this.prefix}) + Epoxy over ${wispHost}${latTxt}`;
+      const tLabel = this.activeTransportName === 'epoxy' ? 'Epoxy' : 'Libcurl';
+      const proxyHost = this.activeProxyRoute
+        ? (' via ' + this.activeProxyRoute.replace(/^[a-z0-9]+:\/\/(?:[^@]+@)?/i, ''))
+        : '';
+      if(el) el.textContent = `Active: Scramjet SW (${this.prefix}) + ${tLabel} over ${wispHost}${proxyHost}${latTxt}`;
       if(badge){ badge.classList.add('sw-ok'); badge.classList.remove('worker-mode'); }
-      if(badgeText) badgeText.textContent = `Scramjet SW · ${wispHost}${latTxt}`;
+      if(badgeText) badgeText.textContent = `Scramjet SW (${tLabel}) · ${wispHost}${proxyHost}${latTxt}`;
     }else if(this.lastError){
       if(el) el.textContent = `Fallback Wisp Worker (${this.lastError})`;
       if(badge){ badge.classList.remove('sw-ok'); badge.classList.add('worker-mode'); }
@@ -7505,6 +7574,7 @@ function hydrateSettings(){
   if($('#set-theme'))$('#set-theme').value=s.theme;
   if($('#set-vkb'))$('#set-vkb').value=s.vkbMode||'off';
   if($('#set-engine-mode'))$('#set-engine-mode').value=s.engineMode||'auto';
+  if($('#set-sw-transport'))$('#set-sw-transport').value=s.swTransport||'libcurl';
   setSwitch('#set-tabstrip',!!s.showTabStrip);
   setSwitch('#set-shortcuts',s.showShortcuts !== false);
   setSwitch('#set-bmbar',s.bookmarksBar);
@@ -7660,6 +7730,13 @@ if($('#set-engine-mode'))$('#set-engine-mode').onchange=async e=>{
   if(window.PB && PB.ScramjetSW){
     if(state.settings.engineMode === 'auto' && !PB.ScramjetSW.ready) await PB.ScramjetSW.init(true);
     else PB.ScramjetSW.updateStatusUI();
+  }
+};
+if($('#set-sw-transport'))$('#set-sw-transport').onchange=async e=>{
+  state.settings.swTransport=e.target.value;
+  store.set('s.swtransport',state.settings.swTransport);
+  if(window.PB && PB.ScramjetSW && PB.ScramjetSW.ready){
+    await PB.ScramjetSW.applyTransport().catch(()=>{});
   }
 };
 if($('#sw-reinit-btn'))$('#sw-reinit-btn').onclick=async()=>{
@@ -11125,7 +11202,7 @@ DOM.secIcon.onclick=()=>{
   const https=tab.url.startsWith('https://');
   const meta=getEffectiveGeoMeta();
   const eng = (tab._swMode && window.PB && PB.ScramjetSW && PB.ScramjetSW.ready)
-    ? `Scramjet Service Worker (${PB.ScramjetSW.activeWisp || state.wispUrl || 'Wisp'})`
+    ? `Scramjet SW (${PB.ScramjetSW.activeTransportName === 'epoxy' ? 'Epoxy' : 'Libcurl'} · ${PB.ScramjetSW.activeWisp || state.wispUrl || 'Wisp'}${PB.ScramjetSW.activeProxyRoute ? ' via ' + PB.ScramjetSW.activeProxyRoute.replace(/^[a-z0-9]+:\/\/(?:[^@]+@)?/i, '') : ''})`
     : `Standalone Wisp Worker (${state.wispUrl || 'Wisp'})`;
   showError(
     https?'Connection is secure':'Site information',
