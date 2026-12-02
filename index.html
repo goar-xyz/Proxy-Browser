@@ -763,7 +763,6 @@ body.wv-fullscreen #bottombar{display:none !important;}
     </div>
   </div>
 
-  <button id="media-btn" class="top-icon-btn" title="Media control" style="display:none"><svg><use href="#i-video"/></svg><span class="mini-badge" id="media-badge" style="display:none">0</span></button>
   <button id="downloads-btn" class="top-icon-btn" title="Downloads"><svg><use href="#i-download"/></svg><span class="mini-badge" id="dl-badge" style="display:none">0</span></button>
   <button id="tab-count-btn" title="Tab Overview">1</button>
   <button id="menu-btn" class="top-icon-btn" title="Customize and control Proxy Browser"><svg><use href="#i-menu"/></svg></button>
@@ -4680,14 +4679,8 @@ $('#media-close-btn').onclick=closeMediaModal;
 function renderDetectedMedia(){
   const tab=getActiveTab();
   const list=(tab&&tab.detectedMedia)||[];
-  DOM.detectedMediaCount.textContent=String(list.length);
-  if(DOM.mediaBtn){
-    DOM.mediaBtn.style.display=list.length>0?'flex':'none';
-  }
-  if(DOM.mediaBadge){
-    DOM.mediaBadge.style.display=list.length?'inline-block':'none';
-    DOM.mediaBadge.textContent=String(list.length);
-  }
+  if(DOM.detectedMediaCount)DOM.detectedMediaCount.textContent=String(list.length);
+  if(!DOM.detectedMediaList)return;
   if(!list.length){
     DOM.detectedMediaList.innerHTML='<div style="padding:12px;text-align:center;color:var(--text-2);font-size:11.5px">No media streams detected on this tab.</div>';
     return;
@@ -6919,20 +6912,21 @@ class Tab{
     saveTabs();
     renderChromeTabStrip();
 
-    // Automatic handling for video streams & embeds
+    // Automatic inline media handling (HLS .m3u8, direct video/audio streams & embeds) — zero toolbar clutter
     const videoInfo=ScramjetEngine.detectVideoEmbed(url);
     if(videoInfo){
-      this.detectedMedia.push(url);
-      renderDetectedMedia();
-      if(videoInfo.type==='youtube'||videoInfo.type==='vimeo'){
-        this.title=new URL(url).hostname;
-        this.showEmbedPlayerPage(videoInfo.embedUrl,url);
-        return;
-      }
+      if(!this.detectedMedia.includes(url)) this.detectedMedia.push(url);
       if(videoInfo.type==='hls'){
         this.title='Live Stream';
         this.showHlsPlayerPage(videoInfo.streamUrl);
         return;
+      }
+      if(!window.PB || !PB.ScramjetSW || !PB.ScramjetSW.shouldUseSW()){
+        if(videoInfo.type==='youtube'||videoInfo.type==='vimeo'){
+          this.title=new URL(url).hostname;
+          this.showEmbedPlayerPage(videoInfo.embedUrl,url);
+          return;
+        }
       }
     }
 
@@ -11354,7 +11348,7 @@ DOM.bookmarkStarBtn.onclick=()=>{
   renderBookmarks();renderBookmarksBar();updateBookmarkStar();
 };
 
-DOM.mediaBtn.onclick=()=>openMediaModal();
+if(DOM.mediaBtn)DOM.mediaBtn.onclick=()=>openMediaModal();
 DOM.downloadsBtn.onclick=openDownloads;
 DOM.reloadBtn.onclick=()=>{
   const tab=getActiveTab();
