@@ -1077,6 +1077,20 @@ body.wv-fullscreen #bottombar{display:none !important;}
     </div>
 <div class="section">
       <h3>Data</h3>
+      <div class="row">
+        <div class="label">
+          <div class="label-title">Auto-Record Full HAR 1.2 Sessions</div>
+          <div class="label-sub">Silently captures all requests, headers, cookies &amp; timings to IndexedDB for every session (paused in Incognito)</div>
+        </div>
+        <div class="switch on" id="set-auto-har"></div>
+      </div>
+      <div class="row">
+        <div class="label">
+          <div class="label-title">Capture Response &amp; Request Bodies</div>
+          <div class="label-sub">Includes HTML, JSON, JS, CSS &amp; small assets in HAR files (skips heavy video/audio streams for zero lag)</div>
+        </div>
+        <div class="switch on" id="set-har-bodies"></div>
+      </div>
       <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="label">
@@ -1085,12 +1099,14 @@ body.wv-fullscreen #bottombar{display:none !important;}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn primary btn-sm" id="session-har-download-btn" type="button">Download .HAR</button>
+            <button class="btn btn-sm" id="session-har-zip-all-btn" type="button">Download All (.ZIP)</button>
+            <button class="btn btn-sm" id="session-har-folder-btn" type="button" style="display:none" title="Optionally auto-mirror every session .HAR directly to a local folder">Link Auto-Save Folder</button>
             <button class="btn btn-sm" id="session-export-btn" type="button">Save Snapshot</button>
             <button class="btn btn-sm" id="session-import-btn" type="button">Load Session / .HAR</button>
             <input type="file" id="session-file-input" accept=".har,.json" style="display:none">
           </div>
         </div>
-        <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;padding-top:4px"></div>
+        <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;padding-top:4px"></div>
       </div>
 
       <div class="row"><div class="label"><div class="label-title">Downloads</div></div><button class="btn btn-sm" id="manage-downloads">Manage</button></div>
@@ -2679,7 +2695,9 @@ const state = {
     swTransport:store.get('s.swtransport','libcurl'),
     showTabStrip:store.get('s.tabstrip',false),
     showShortcuts:store.get('s.shortcuts',true),
-    vkbMode:store.get('s.vkbmode','off')
+    vkbMode:store.get('s.vkbmode','off'),
+    autoHar:store.get('s.autohar',true),
+    harBodies:store.get('s.harbodies',true)
   },
   history:store.get('h',[]),
   bookmarks:store.get('b',[
@@ -2695,6 +2713,8 @@ const state = {
 function applyTheme(){
   document.documentElement.setAttribute('data-theme',state.settings.theme);
   document.body.classList.toggle('incognito',!!state.incognito);
+  if(typeof HarTrafficRecorder!=='undefined') HarTrafficRecorder.syncConfigToWorker();
+  if(typeof SessionHarVault!=='undefined' && SessionHarVault.sessionUuid) SessionHarVault.updateStatusBadge();
   const meta=document.querySelector('meta[name="theme-color"]');
   if(meta){
     const dark=state.incognito||state.settings.theme==='dark'||(state.settings.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);
@@ -6047,6 +6067,7 @@ PB.register('ScramjetSW', {
     }
     this.activeWisp = wispUrl;
     this.syncConfig();
+    if(typeof HarTrafficRecorder !== 'undefined') HarTrafficRecorder.syncConfigToWorker();
     this.updateStatusUI();
     return true;
   },
@@ -6490,6 +6511,8 @@ PB.register('Palette', {
       { label: 'Toggle Dark / Light Theme', tag: 'Appearance', run: () => { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; store.set('s.theme', state.settings.theme); applyTheme(); PB.Sync.broadcast('theme', state.settings.theme); } },
       { label: 'Toggle Incognito Mode', tag: 'Privacy', run: () => { state.incognito = !state.incognito; applyTheme(); } },
       { label: 'Share / Export Browser Sync Snapshot', tag: 'Sync', run: () => PB.Sync.shareSyncSnapshot() },
+      { label: 'Download Current Session Full .HAR', tag: 'HAR', run: () => SessionHarVault.downloadSessionHar() },
+      { label: 'Download All Saved Session .HAR Files (.ZIP)', tag: 'HAR', run: () => SessionHarVault.downloadAllSessionsZip() },
       { label: 'Test WebGPU Compute Pipeline', tag: 'GPU', run: () => { openSettings(); document.getElementById('webgpu-test-btn')?.click(); } },
       { label: 'Clear Browser Cache', tag: 'Data', run: () => FreshSessionCacheEngine.clearCache({ isFreshSession: false }) },
       { label: 'Print Active Page', tag: 'Page', run: () => { const t = getActiveTab(); if(t && t.webView) t.webView.printCurrentPage(); } },
@@ -6788,6 +6811,7 @@ class Tab{
   syncSwLocation(decodedUrl){
     if(!decodedUrl || decodedUrl === this.url || isSandboxContainerUrl(decodedUrl)) return;
     this.url = decodedUrl;
+    if(typeof HarTrafficRecorder !== 'undefined') HarTrafficRecorder.startPage(decodedUrl, this.title || decodedUrl);
     const lastHist = this.history[this.histIdx];
     if(!lastHist || lastHist.url !== decodedUrl){
       this.history = this.history.slice(0, this.histIdx + 1);
@@ -6833,6 +6857,7 @@ class Tab{
       if(this.history.length>80){this.history.shift();this.histIdx--;}
     }
     this.url=url;this.title=url;this.mediaMode=false;this.readerMode=false;
+    if(typeof HarTrafficRecorder !== 'undefined') HarTrafficRecorder.startPage(url, url);
     this.detectedMedia=[];
     if(this.blobUrl){URL.revokeObjectURL(this.blobUrl);this.blobUrl=null;}
     if(this.id===state.activeTabId){
@@ -7589,6 +7614,8 @@ function hydrateSettings(){
   if($('#set-ua'))$('#set-ua').value=s.ua;
   if($('#set-wisp'))$('#set-wisp').value=s.customWisp||(window.PB&&PB.ScramjetSW&&PB.ScramjetSW.activeWisp)||'wss://wisp.mercurywork.shop/';
   setSwitch('#set-clear-cache-session', s.clearCacheOnFreshSession !== false);
+  setSwitch('#set-auto-har', s.autoHar !== false);
+  setSwitch('#set-har-bodies', s.harBodies !== false);
   if(typeof SessionHarVault !== 'undefined') SessionHarVault.renderSessionsList();
   if($('#set-ua-preset'))$('#set-ua-preset').value=s.uaPreset;
   if(window.PB && PB.ScramjetSW) PB.ScramjetSW.updateStatusUI();
@@ -7606,6 +7633,17 @@ bindSwitch('#set-bmbar',on=>{state.settings.bookmarksBar=on;store.set('s.bmbar',
 bindSwitch('#set-bottomnav',on=>{state.settings.bottomNav=on;store.set('s.bottomnav',on);DOM.bottombar.classList.toggle('hide',!on);});
 bindSwitch('#set-nossl',on=>{state.settings.noSsl=on;store.set('s.nossl',on);if(state.worker)state.worker.postMessage({t:'set-ssl',disable:on});});
 bindSwitch('#set-clear-cache-session',on=>{state.settings.clearCacheOnFreshSession=on;store.set('s.clearcache_session',on);});
+bindSwitch('#set-auto-har',on=>{
+  state.settings.autoHar=on;
+  store.set('s.autohar',on);
+  if(typeof HarTrafficRecorder!=='undefined') HarTrafficRecorder.syncConfigToWorker();
+  if(typeof SessionHarVault!=='undefined') SessionHarVault.updateStatusBadge();
+});
+bindSwitch('#set-har-bodies',on=>{
+  state.settings.harBodies=on;
+  store.set('s.harbodies',on);
+  if(typeof HarTrafficRecorder!=='undefined') HarTrafficRecorder.syncConfigToWorker();
+});
 bindSwitch('#set-eruda',on=>{state.settings.eruda=on;store.set('s.eruda',on);HostErudaDebugger.sync();});
 bindSwitch('#set-block-popups',on=>{
   state.settings.blockPopups=on;
@@ -12693,7 +12731,7 @@ const DeepSearchEngine = {
 
 const PROXY_BROWSER_LOGO_URI = (document.getElementById('pwa-icon-link') && document.getElementById('pwa-icon-link').href) || '';
 
-/* ===================== FULL HAR 1.2 TRAFFIC RECORDER & UUID SESSION VAULT ===================== */
+/* ===================== FULL HAR 1.2 TRAFFIC RECORDER & INDEXEDDB MULTI-SESSION VAULT ===================== */
 function generateSessionUuid(){
   try{
     if(window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
@@ -12705,15 +12743,247 @@ function generateSessionUuid(){
   });
 }
 
+const HarVaultDB = window.HarVaultDB = {
+  dbName: '__pb_har_vault_db',
+  version: 1,
+  _dbPromise: null,
+
+  open(){
+    if(this._dbPromise) return this._dbPromise;
+    this._dbPromise = new Promise((resolve, reject) => {
+      if(typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
+      const req = indexedDB.open(this.dbName, this.version);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'sessionUuid' });
+        if(!db.objectStoreNames.contains('hars')) db.createObjectStore('hars', { keyPath: 'sessionUuid' });
+        if(!db.objectStoreNames.contains('handles')) db.createObjectStore('handles', { keyPath: 'key' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { this._dbPromise = null; reject(req.error); };
+    });
+    return this._dbPromise;
+  },
+
+  async saveSession(meta, harJson){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['meta', 'hars'], 'readwrite');
+      tx.objectStore('meta').put(meta);
+      tx.objectStore('hars').put({ sessionUuid: meta.sessionUuid, harJson });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async listMeta(){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('meta', 'readonly');
+      const req = tx.objectStore('meta').getAll();
+      req.onsuccess = () => {
+        const list = Array.isArray(req.result) ? req.result : [];
+        list.sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+        resolve(list);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async getHarJson(sessionUuid){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('hars', 'readonly');
+      const req = tx.objectStore('hars').get(sessionUuid);
+      req.onsuccess = () => resolve(req.result ? req.result.harJson : null);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async deleteSession(sessionUuid){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['meta', 'hars'], 'readwrite');
+      tx.objectStore('meta').delete(sessionUuid);
+      tx.objectStore('hars').delete(sessionUuid);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async prune(maxSessions = 50, keepUuid = ''){
+    const list = await this.listMeta();
+    if(list.length <= maxSessions) return;
+    const toRemove = list.slice(maxSessions).filter(m => m && m.sessionUuid && m.sessionUuid !== keepUuid);
+    for(const item of toRemove){
+      try{ await this.deleteSession(item.sessionUuid); }catch(_){}
+    }
+  },
+
+  async setHandle(key, handle){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('handles', 'readwrite');
+      tx.objectStore('handles').put({ key, handle });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async getHandle(key){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('handles', 'readonly');
+      const req = tx.objectStore('handles').get(key);
+      req.onsuccess = () => resolve(req.result ? req.result.handle : null);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async delHandle(key){
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('handles', 'readwrite');
+      tx.objectStore('handles').delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+};
+
 const HarTrafficRecorder = window.HarTrafficRecorder = {
   entries: [],
   pages: [],
-  maxEntries: 500,
+  currentPageId: 'page_1',
+  pageSeq: 0,
+  maxEntries: 2500,
+  bodyRetainTail: 1500,
+  channel: null,
+
+  initChannel(){
+    if(this.channel || typeof BroadcastChannel === 'undefined') return;
+    try{
+      this.channel = new BroadcastChannel('proxy-browser-har-v1');
+      this.channel.onmessage = (ev) => {
+        const d = ev && ev.data;
+        if(!d || typeof d !== 'object') return;
+        if(d.type === 'har-entry' && d.entry){
+          this.recordEntry(d.entry);
+        }
+      };
+      this.syncConfigToWorker();
+    }catch(_){}
+  },
+
+  isRecordingEnabled(){
+    return !state.incognito && state.settings.autoHar !== false;
+  },
+
+  syncConfigToWorker(){
+    if(!this.channel) return;
+    try{
+      this.channel.postMessage({
+        type: 'har-config',
+        enabled: this.isRecordingEnabled(),
+        includeBodies: state.settings.harBodies !== false
+      });
+    }catch(_){}
+  },
+
+  startPage(url, title){
+    if(!this.isRecordingEnabled()) return null;
+    if(!url || url === 'about:blank' || isSandboxContainerUrl(url)) return null;
+    const id = 'page_' + (++this.pageSeq);
+    this.currentPageId = id;
+    const page = {
+      startedDateTime: new Date().toISOString(),
+      id,
+      title: String(title || url),
+      pageTimings: { onContentLoad: -1, onLoad: -1 }
+    };
+    this.pages.push(page);
+    if(this.pages.length > 150) this.pages.shift();
+    return id;
+  },
 
   headersToArray(hdrs){
     if(!hdrs) return [];
-    if(Array.isArray(hdrs)) return hdrs.map(p => ({ name: String(p[0] || ''), value: String(p[1] || '') }));
-    return Object.keys(hdrs).map(k => ({ name: String(k), value: String(hdrs[k] ?? '') }));
+    if(Array.isArray(hdrs)){
+      const out = [];
+      for(let i = 0; i < hdrs.length; i++){
+        const p = hdrs[i];
+        if(!p) continue;
+        if(Array.isArray(p)) out.push({ name: String(p[0] || ''), value: String(p[1] ?? '') });
+        else if(typeof p === 'object' && 'name' in p) out.push({ name: String(p.name || ''), value: String(p.value ?? '') });
+      }
+      return out;
+    }
+    const out = [];
+    Object.keys(hdrs).forEach(k => {
+      const v = hdrs[k];
+      if(Array.isArray(v)) v.forEach(item => out.push({ name: String(k), value: String(item ?? '') }));
+      else if(v !== undefined && v !== null) out.push({ name: String(k), value: String(v) });
+    });
+    return out;
+  },
+
+  estimateHeadersSize(headerArr){
+    if(!Array.isArray(headerArr) || !headerArr.length) return -1;
+    let bytes = 0;
+    for(let i = 0; i < headerArr.length; i++){
+      bytes += (headerArr[i].name.length + headerArr[i].value.length + 4);
+    }
+    return bytes;
+  },
+
+  parseRequestCookies(headerArr){
+    const cookies = [];
+    for(let i = 0; i < headerArr.length; i++){
+      if(headerArr[i].name.toLowerCase() !== 'cookie') continue;
+      const parts = String(headerArr[i].value || '').split(';');
+      for(let j = 0; j < parts.length; j++){
+        const seg = parts[j].trim();
+        const eq = seg.indexOf('=');
+        if(eq > 0){
+          cookies.push({ name: seg.slice(0, eq).trim(), value: seg.slice(eq + 1).trim() });
+        }
+      }
+    }
+    return cookies;
+  },
+
+  parseResponseCookies(headerArr){
+    const cookies = [];
+    for(let i = 0; i < headerArr.length; i++){
+      if(headerArr[i].name.toLowerCase() !== 'set-cookie') continue;
+      const segs = String(headerArr[i].value || '').split(';').map(s => s.trim()).filter(Boolean);
+      if(!segs.length) continue;
+      const eq = segs[0].indexOf('=');
+      if(eq <= 0) continue;
+      const c = {
+        name: segs[0].slice(0, eq).trim(),
+        value: segs[0].slice(eq + 1).trim(),
+        path: '/',
+        domain: '',
+        httpOnly: false,
+        secure: false
+      };
+      for(let j = 1; j < segs.length; j++){
+        const kv = segs[j].split('=');
+        const k = (kv[0] || '').trim().toLowerCase();
+        const v = kv.slice(1).join('=').trim();
+        if(k === 'path' && v) c.path = v;
+        else if(k === 'domain' && v) c.domain = v;
+        else if(k === 'expires' && v){
+          const d = new Date(v);
+          if(!isNaN(d.getTime())) c.expires = d.toISOString();
+        }
+        else if(k === 'httponly') c.httpOnly = true;
+        else if(k === 'secure') c.secure = true;
+      }
+      cookies.push(c);
+    }
+    return cookies;
   },
 
   parseQueryString(urlStr){
@@ -12725,70 +12995,117 @@ const HarTrafficRecorder = window.HarTrafficRecorder = {
     }catch(_){ return []; }
   },
 
+  buildPostData(reqBodyText, reqMimeType){
+    if(!reqBodyText) return undefined;
+    const mime = String(reqMimeType || 'application/x-www-form-urlencoded');
+    const postData = { mimeType: mime, text: reqBodyText };
+    if(/application\/x-www-form-urlencoded/i.test(mime)){
+      try{
+        const params = [];
+        new URLSearchParams(reqBodyText).forEach((v, k) => params.push({ name: k, value: v }));
+        if(params.length) postData.params = params;
+      }catch(_){}
+    }
+    return postData;
+  },
+
   recordEntry(info = {}){
     try{
-      const url = String(info.url || 'https://www.google.com/');
+      if(!this.isRecordingEnabled()) return null;
+      const url = String(info.url || '');
+      if(!url || !/^https?:/i.test(url)) return null;
+
       const method = String(info.method || 'GET').toUpperCase();
       const status = Number(info.status ?? 200);
-      const statusText = String(info.statusText || 'OK');
-      const time = Math.max(1, Number(info.time) || 12);
+      const statusText = String(info.statusText || (status >= 200 && status < 300 ? 'OK' : ''));
+      const time = Math.max(1, Math.round(Number(info.time) || 12));
+      const waitMs = Math.max(1, Math.min(time, Math.round(Number(info.waitMs) || Math.max(1, time - 4))));
+      const receiveMs = Math.max(0, time - waitMs);
       const startedDateTime = info.startedDateTime || new Date().toISOString();
       const reqHeaders = this.headersToArray(info.reqHeaders);
       const resHeaders = this.headersToArray(info.resHeaders);
-      const reqBodyText = info.reqBody != null ? String(info.reqBody) : '';
-      const resBodyText = info.resBody != null ? String(info.resBody) : '';
-      const mimeType = String(info.mimeType || 'text/html');
+      const reqMime = String(info.reqMimeType || (reqHeaders.find(h => h.name.toLowerCase() === 'content-type')?.value) || 'application/x-www-form-urlencoded');
+      const allowBodies = state.settings.harBodies !== false;
+      const reqBodyText = (allowBodies && info.reqBody != null) ? String(info.reqBody).slice(0, 262144) : '';
+      const reqBodySize = Number(info.reqBodySize) || reqBodyText.length;
+      const resBodyText = (allowBodies && info.resBody != null) ? String(info.resBody).slice(0, 524288) : '';
+      const resBodySize = Math.max(Number(info.resBodySize) || 0, resBodyText.length);
+      const mimeType = String(info.mimeType || (resHeaders.find(h => h.name.toLowerCase() === 'content-type')?.value) || 'application/octet-stream');
+      const redirectURL = String(info.redirectURL || (resHeaders.find(h => h.name.toLowerCase() === 'location')?.value) || '');
       const sessionUuid = (typeof SessionHarVault !== 'undefined' && SessionHarVault.sessionUuid) ? SessionHarVault.sessionUuid : 'default-session';
 
+      if(!this.pages.length){
+        this.startPage((getActiveTab() && getActiveTab().url !== 'about:blank' ? getActiveTab().url : url), (getActiveTab() && getActiveTab().title) || 'Proxy Browser Session');
+      }
+
+      const contentObj = {
+        size: resBodySize,
+        mimeType
+      };
+      if(resBodyText){
+        contentObj.text = resBodyText;
+        if(info.resBodyEncoding === 'base64') contentObj.encoding = 'base64';
+      }
+
       const entry = {
-        _sessionUuid: sessionUuid,
+        pageref: this.currentPageId,
         startedDateTime,
         time,
         request: {
           method,
           url,
           httpVersion: 'HTTP/2.0',
-          cookies: [],
+          cookies: this.parseRequestCookies(reqHeaders),
           headers: reqHeaders,
           queryString: this.parseQueryString(url),
-          postData: reqBodyText ? { mimeType: 'application/x-www-form-urlencoded', text: reqBodyText } : undefined,
-          headersSize: -1,
-          bodySize: reqBodyText.length
+          postData: this.buildPostData(reqBodyText, reqMime),
+          headersSize: this.estimateHeadersSize(reqHeaders),
+          bodySize: reqBodySize
         },
         response: {
           status,
           statusText,
           httpVersion: 'HTTP/2.0',
-          cookies: [],
+          cookies: this.parseResponseCookies(resHeaders),
           headers: resHeaders,
-          content: {
-            size: resBodyText.length,
-            mimeType,
-            text: resBodyText.slice(0, 250000)
-          },
-          redirectURL: '',
-          headersSize: -1,
-          bodySize: resBodyText.length
+          content: contentObj,
+          redirectURL,
+          headersSize: this.estimateHeadersSize(resHeaders),
+          bodySize: resBodySize
         },
         cache: {},
         timings: {
           blocked: 0,
-          dns: 1,
-          connect: 2,
-          ssl: 2,
+          dns: -1,
+          connect: -1,
+          ssl: -1,
           send: 1,
-          wait: Math.max(1, time - 7),
-          receive: 1
-        }
+          wait: waitMs,
+          receive: receiveMs
+        },
+        _sessionUuid: sessionUuid,
+        _source: info.source || 'wisp-worker'
       };
+
       this.entries.push(entry);
       if(this.entries.length > this.maxEntries){
         this.entries.shift();
       }
+      // Keep RAM lean on very long sessions by shedding bulky text bodies on very old entries while keeping full metadata/headers/cookies
+      if(this.entries.length > this.bodyRetainTail){
+        const old = this.entries[this.entries.length - this.bodyRetainTail - 1];
+        if(old && old.response && old.response.content && old.response.content.text && old.response.content.text.length > 8192){
+          delete old.response.content.text;
+          delete old.response.content.encoding;
+        }
+      }
+
       if(typeof SessionHarVault !== 'undefined'){
         SessionHarVault.scheduleAutoSave();
       }
-      if(window.PB && PB.Console && PB.Console.activeTab === 'network' && document.getElementById('console-drawer')?.classList.contains('on')) PB.Console.renderNetwork();
+      if(window.PB && PB.Console && PB.Console.activeTab === 'network' && document.getElementById('console-drawer')?.classList.contains('on')){
+        PB.Console.renderNetwork();
+      }
       return entry;
     }catch(_){ return null; }
   },
@@ -12803,14 +13120,18 @@ const HarTrafficRecorder = window.HarTrafficRecorder = {
         version: '1.2',
         creator: {
           name: 'Proxy Browser',
-          version: '16.0',
-          sessionUuid: activeUuid
+          version: '17.0',
+          comment: activeUuid ? ('Session UUID: ' + activeUuid) : 'Proxy Browser HAR 1.2 Capture'
         },
-        pages: this.pages.length ? this.pages : [{
-          startedDateTime: new Date().toISOString(),
+        browser: {
+          name: 'Proxy Browser',
+          version: '17.0'
+        },
+        pages: this.pages.length ? this.pages.slice() : [{
+          startedDateTime: (typeof SessionHarVault !== 'undefined' && SessionHarVault.createdAt) || new Date().toISOString(),
           id: 'page_1',
           title: (getActiveTab() && getActiveTab().title) || 'Proxy Browser Session',
-          pageTimings: { onContentLoad: 120, onLoad: 240 }
+          pageTimings: { onContentLoad: -1, onLoad: -1 }
         }],
         entries: filteredEntries
       }
@@ -12822,10 +13143,15 @@ const SessionHarVault = window.SessionHarVault = {
   sessionUuid: '',
   createdAt: '',
   saveTimer: null,
-  storageKey: 'pb.har_sessions.v1',
+  saving: false,
+  dirty: false,
+  cachedMetaList: [],
+  dirHandle: null,
+  legacyStorageKey: 'pb.har_sessions.v1',
 
-  init(){
+  async init(){
     try{
+      HarTrafficRecorder.initChannel();
       let existingUuid = '';
       try{
         existingUuid = window.sessionStorage ? (sessionStorage.getItem('__pb_session_uuid') || '') : '';
@@ -12836,17 +13162,87 @@ const SessionHarVault = window.SessionHarVault = {
       }
       this.sessionUuid = existingUuid;
       this.createdAt = new Date().toISOString();
-      this.saveCurrentSession();
-      this.renderSessionsList();
+
+      // Migrate any legacy localStorage HAR sessions into IndexedDB once and free localStorage quota
+      await this.migrateLegacyLocalStorage().catch(() => {});
+
+      // Silently restore optional auto-save disk folder handle if previously linked (never prompts!)
+      await this.restoreLinkedFolderSilently().catch(() => {});
+      this.updateFolderButtonUI();
+
+      // If reloading the same tab session, hydrate any already-recorded entries from IndexedDB cleanly
+      try{
+        const existingJson = await HarVaultDB.getHarJson(this.sessionUuid);
+        if(existingJson){
+          const parsed = JSON.parse(existingJson);
+          if(parsed && parsed.log && Array.isArray(parsed.log.entries) && !HarTrafficRecorder.entries.length){
+            HarTrafficRecorder.entries = parsed.log.entries.slice();
+            if(Array.isArray(parsed.log.pages)) HarTrafficRecorder.pages = parsed.log.pages.slice();
+            if(parsed.log._sessionState && parsed.log._sessionState.createdAt) this.createdAt = parsed.log._sessionState.createdAt;
+          }
+        }
+      }catch(_){}
+
+      // Flush transparently on tab background / close (never intrusive)
+      window.addEventListener('visibilitychange', () => {
+        if(document.visibilityState === 'hidden') this.saveCurrentSession({ mirrorDisk: true }).catch(() => {});
+      });
+      window.addEventListener('pagehide', () => {
+        this.saveCurrentSession({ mirrorDisk: true }).catch(() => {});
+      });
+
+      await this.saveCurrentSession();
+      await this.renderSessionsList();
     }catch(_){}
   },
 
-  getAllSessions(){
-    const list = store.get(this.storageKey, []);
-    return Array.isArray(list) ? list : [];
+  async migrateLegacyLocalStorage(){
+    const legacy = store.get(this.legacyStorageKey, null);
+    if(!Array.isArray(legacy) || !legacy.length) return;
+    for(const item of legacy){
+      if(!item || !item.sessionUuid || !item.log) continue;
+      const harDoc = { log: item.log };
+      if(item._sessionState && !harDoc.log._sessionState) harDoc.log._sessionState = item._sessionState;
+      const harJson = JSON.stringify(harDoc);
+      const domains = this.extractTopDomains(harDoc.log.entries || []);
+      const meta = {
+        sessionUuid: item.sessionUuid,
+        createdAt: item.createdAt || new Date().toISOString(),
+        updatedAt: item.updatedAt || item.createdAt || new Date().toISOString(),
+        entryCount: (harDoc.log.entries || []).length,
+        byteSize: harJson.length,
+        tabCount: item.tabCount || 1,
+        cookieCount: item.cookieCount || 0,
+        domains
+      };
+      await HarVaultDB.saveSession(meta, harJson).catch(() => {});
+    }
+    store.del(this.legacyStorageKey);
   },
 
-  buildCurrentSessionBundle(){
+  extractTopDomains(entries){
+    const seen = [];
+    for(let i = entries.length - 1; i >= 0 && seen.length < 4; i--){
+      try{
+        const u = entries[i] && entries[i].request && entries[i].request.url;
+        if(!u) continue;
+        const h = new URL(u).hostname.replace(/^www\./, '');
+        if(h && !seen.includes(h)) seen.push(h);
+      }catch(_){}
+    }
+    return seen;
+  },
+
+  formatHarFilename(uuid, isoDate){
+    const d = new Date(isoDate || Date.now());
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = isNaN(d.getTime())
+      ? String(Date.now())
+      : `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    return `session_${stamp}_${String(uuid || 'pb').slice(0, 8)}.har`;
+  },
+
+  buildCurrentHarDocument(){
     saveTabs();
     const harObj = HarTrafficRecorder.buildHarObject(this.sessionUuid);
     const originStorage = {};
@@ -12858,17 +13254,18 @@ const SessionHarVault = window.SessionHarVault = {
         }
       }
     }catch(_){}
+    const nowIso = new Date().toISOString();
     const sessionState = {
       app: 'Proxy Browser Session',
-      version: '16.0',
+      version: '17.0',
       sessionUuid: this.sessionUuid,
-      createdAt: this.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: this.createdAt || nowIso,
+      updatedAt: nowIso,
       settings: state.settings,
       activeProxy: state.activeProxy,
       customProxies: state.customProxies,
       customLocation: state.customLocation,
-        tabs: store.get('tabs', []),
+      tabs: store.get('tabs', []),
       tabsActiveIdx: store.get('tabsActiveIdx', 0),
       bookmarks: state.bookmarks,
       history: state.history,
@@ -12876,6 +13273,11 @@ const SessionHarVault = window.SessionHarVault = {
       originStorage
     };
     harObj.log._sessionState = sessionState;
+    return { harObj, sessionState };
+  },
+
+  buildCurrentSessionBundle(){
+    const { harObj, sessionState } = this.buildCurrentHarDocument();
     return {
       sessionUuid: this.sessionUuid,
       createdAt: sessionState.createdAt,
@@ -12888,54 +13290,199 @@ const SessionHarVault = window.SessionHarVault = {
     };
   },
 
-  saveCurrentSession(){
+  async saveCurrentSession(opts = {}){
+    if(state.incognito || state.settings.autoHar === false) return null;
+    if(this.saving){ this.dirty = true; return null; }
+    this.saving = true;
+    this.dirty = false;
     try{
       if(!this.sessionUuid) this.sessionUuid = generateSessionUuid();
-      const bundle = this.buildCurrentSessionBundle();
-      let list = this.getAllSessions().filter(s => s && s.sessionUuid !== this.sessionUuid);
-      list.unshift(bundle);
-      if(list.length > 8) list = list.slice(0, 8);
-      store.set(this.storageKey, list);
-      this.updateStatusBadge(bundle);
-      return bundle;
-    }catch(_){ return null; }
+      const { harObj, sessionState } = this.buildCurrentHarDocument();
+      const harJson = JSON.stringify(harObj);
+      const meta = {
+        sessionUuid: this.sessionUuid,
+        createdAt: sessionState.createdAt,
+        updatedAt: sessionState.updatedAt,
+        entryCount: harObj.log.entries.length,
+        byteSize: harJson.length,
+        tabCount: (sessionState.tabs || []).length || 1,
+        cookieCount: (sessionState.cookieJar || []).length,
+        domains: this.extractTopDomains(harObj.log.entries)
+      };
+      await HarVaultDB.saveSession(meta, harJson);
+      await HarVaultDB.prune(50, this.sessionUuid).catch(() => {});
+      this.cachedMetaList = await HarVaultDB.listMeta().catch(() => this.cachedMetaList);
+      this.updateStatusBadge(meta);
+
+      if(this.dirHandle && (opts.mirrorDisk || harObj.log.entries.length > 0)){
+        this.mirrorToLinkedFolderSilently(meta, harJson).catch(() => {});
+      }
+      return { meta, harJson, harObj };
+    }catch(_){
+      return null;
+    }finally{
+      this.saving = false;
+      if(this.dirty){
+        this.dirty = false;
+        this.scheduleAutoSave();
+      }
+    }
   },
 
   scheduleAutoSave(){
+    if(state.incognito || state.settings.autoHar === false) return;
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
-      this.saveCurrentSession();
-      this.renderSessionsList();
-    }, 350);
+      const run = () => {
+        this.saveCurrentSession({ mirrorDisk: true }).then(() => {
+          if(DOM.settingsPage && DOM.settingsPage.classList.contains('on')){
+            this.renderSessionsList();
+          }
+        }).catch(() => {});
+      };
+      if(typeof requestIdleCallback === 'function'){
+        requestIdleCallback(run, { timeout: 2500 });
+      }else{
+        run();
+      }
+    }, 1800);
   },
 
-  updateStatusBadge(bundle){
+  async restoreLinkedFolderSilently(){
+    if(typeof window.showDirectoryPicker !== 'function') return;
+    const h = await HarVaultDB.getHandle('autoSaveDir');
+    if(!h) return;
+    // Check permission SILENTLY — never call requestPermission() automatically during boot
+    const perm = (typeof h.queryPermission === 'function') ? await h.queryPermission({ mode: 'readwrite' }) : 'prompt';
+    if(perm === 'granted'){
+      this.dirHandle = h;
+    }
+  },
+
+  async mirrorToLinkedFolderSilently(meta, harJson){
+    if(!this.dirHandle) return;
+    try{
+      const perm = (typeof this.dirHandle.queryPermission === 'function')
+        ? await this.dirHandle.queryPermission({ mode: 'readwrite' })
+        : 'granted';
+      if(perm !== 'granted') return;
+      const fname = this.formatHarFilename(meta.sessionUuid, meta.createdAt);
+      const fh = await this.dirHandle.getFileHandle(fname, { create: true });
+      const w = await fh.createWritable();
+      await w.write(harJson);
+      await w.close();
+    }catch(_){}
+  },
+
+  async toggleLinkedFolder(){
+    if(typeof window.showDirectoryPicker !== 'function') return;
+    if(this.dirHandle){
+      this.dirHandle = null;
+      await HarVaultDB.delHandle('autoSaveDir').catch(() => {});
+      this.updateFolderButtonUI();
+      this.updateStatusBadge();
+      return;
+    }
+    try{
+      const handle = await window.showDirectoryPicker({ id: 'proxy-browser-har-vault', mode: 'readwrite' });
+      if(!handle) return;
+      this.dirHandle = handle;
+      await HarVaultDB.setHandle('autoSaveDir', handle).catch(() => {});
+      this.updateFolderButtonUI();
+      await this.saveCurrentSession({ mirrorDisk: true });
+    }catch(_){}
+  },
+
+  updateFolderButtonUI(){
+    const btn = document.getElementById('session-har-folder-btn');
+    if(!btn) return;
+    if(typeof window.showDirectoryPicker !== 'function'){
+      btn.style.display = 'none';
+      return;
+    }
+    btn.style.display = 'inline-block';
+    btn.textContent = this.dirHandle ? `Unlink Folder (${this.dirHandle.name})` : 'Link Auto-Save Folder';
+  },
+
+  updateStatusBadge(meta){
     const el = document.getElementById('session-persist-status');
     if(!el) return;
-    const b = bundle || this.buildCurrentSessionBundle();
-    el.textContent = `Session UUID: ${this.sessionUuid} · ${b.log.entries.length} HAR entries · Auto-saved`;
-  },
-
-  downloadSessionHar(targetUuid){
-    const uuid = targetUuid || this.sessionUuid;
-    let bundle = null;
-    if(!targetUuid || targetUuid === this.sessionUuid){
-      bundle = this.saveCurrentSession();
-    }else{
-      bundle = this.getAllSessions().find(s => s && s.sessionUuid === uuid) || this.saveCurrentSession();
+    if(state.incognito){
+      el.textContent = 'Incognito active · HAR session recording paused';
+      return;
     }
-    if(!bundle) return false;
-    const filename = `session_${bundle.sessionUuid}.har`;
-    const jsonStr = JSON.stringify(bundle, null, 2);
-    downloadFile(filename, jsonStr, 'application/har+json');
-    return { filename, sessionUuid: bundle.sessionUuid, entryCount: bundle.log.entries.length };
+    if(state.settings.autoHar === false){
+      el.textContent = 'Auto HAR recording disabled';
+      return;
+    }
+    const count = meta ? meta.entryCount : HarTrafficRecorder.entries.length;
+    const sizeTxt = meta && meta.byteSize ? (' · ' + formatBytes(meta.byteSize)) : '';
+    const savedCount = this.cachedMetaList.length || 1;
+    const diskTag = this.dirHandle ? ` · Disk mirror: ${this.dirHandle.name}` : ' · IndexedDB Vault';
+    el.textContent = `Session ${String(this.sessionUuid).slice(0, 8)} · ${count} HAR reqs${sizeTxt} · ${savedCount} session(s) saved${diskTag}`;
   },
 
-  loadSessionBundle(rawObj){
+  async downloadSessionHar(targetUuid){
+    const uuid = targetUuid || this.sessionUuid;
+    let harJson = null;
+    let createdAt = this.createdAt;
+    if(!targetUuid || targetUuid === this.sessionUuid){
+      const saved = await this.saveCurrentSession();
+      if(saved && saved.harJson){
+        harJson = saved.harJson;
+        createdAt = saved.meta.createdAt;
+      }else{
+        const { harObj } = this.buildCurrentHarDocument();
+        harJson = JSON.stringify(harObj, null, 2);
+      }
+    }else{
+      harJson = await HarVaultDB.getHarJson(uuid).catch(() => null);
+      const m = this.cachedMetaList.find(x => x && x.sessionUuid === uuid);
+      if(m && m.createdAt) createdAt = m.createdAt;
+    }
+    if(!harJson) return false;
+    const filename = this.formatHarFilename(uuid, createdAt);
+    downloadFile(filename, harJson, 'application/har+json');
+    return { filename, sessionUuid: uuid };
+  },
+
+  async downloadAllSessionsZip(){
+    try{
+      await this.saveCurrentSession();
+      const list = await HarVaultDB.listMeta();
+      if(!list.length){
+        showError('No Saved Sessions', 'Browse any site to record HAR sessions automatically.');
+        return false;
+      }
+      await PB.LazyLibs.ensureJSZip();
+      const zip = new window.JSZip();
+      for(const meta of list){
+        const harJson = await HarVaultDB.getHarJson(meta.sessionUuid);
+        if(!harJson) continue;
+        zip.file(this.formatHarFilename(meta.sessionUuid, meta.createdAt), harJson);
+      }
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadFile(`proxy-browser-har-sessions_${dateStr}.zip`, blob, 'application/zip');
+      return true;
+    }catch(err){
+      showError('Export Failed', String((err && err.message) || err));
+      return false;
+    }
+  },
+
+  async deleteSessionByUuid(uuid){
+    if(!uuid || uuid === this.sessionUuid) return false;
+    await HarVaultDB.deleteSession(uuid).catch(() => {});
+    await this.renderSessionsList();
+    return true;
+  },
+
+  async loadSessionBundle(rawObj){
     if(!rawObj || typeof rawObj !== 'object') throw new Error('Invalid session or HAR object');
     const snap = rawObj._sessionState || (rawObj.log && rawObj.log._sessionState) || (rawObj.settings || rawObj.tabs || rawObj.cookieJar ? rawObj : null);
     const harLog = rawObj.log || (rawObj.har && rawObj.har.log) || null;
-    const loadedUuid = rawObj.sessionUuid || (snap && snap.sessionUuid) || (harLog && harLog.creator && harLog.creator.sessionUuid) || generateSessionUuid();
+    const loadedUuid = rawObj.sessionUuid || (snap && snap.sessionUuid) || generateSessionUuid();
 
     this.sessionUuid = loadedUuid;
     try{ if(window.sessionStorage) sessionStorage.setItem('__pb_session_uuid', loadedUuid); }catch(_){}
@@ -12964,7 +13511,6 @@ const SessionHarVault = window.SessionHarVault = {
         state.tabs.forEach(t => t.close());
         state.tabs.clear();
         restoreTabs();
-        // Hydrate restored tabs from recorded HAR 1.2 HTML responses if present
         if(harLog && Array.isArray(harLog.entries)){
           state.tabs.forEach(t => {
             if(!t || !t.url || t.url === 'about:blank') return;
@@ -12984,39 +13530,55 @@ const SessionHarVault = window.SessionHarVault = {
       hydrateSettings();
       renderBookmarksBar();
     }
-    this.saveCurrentSession();
-    this.renderSessionsList();
+    await this.saveCurrentSession();
+    await this.renderSessionsList();
     return { sessionUuid: this.sessionUuid, entryCount: HarTrafficRecorder.entries.length };
   },
 
-  loadSessionByUuid(uuid){
-    const found = this.getAllSessions().find(s => s && s.sessionUuid === uuid);
-    if(!found) return null;
-    return this.loadSessionBundle(found);
+  async loadSessionByUuid(uuid){
+    const harJson = await HarVaultDB.getHarJson(uuid).catch(() => null);
+    if(!harJson) return null;
+    return this.loadSessionBundle(JSON.parse(harJson));
   },
 
-  renderSessionsList(){
+  async renderSessionsList(){
     const container = document.getElementById('saved-sessions-list');
+    let list = [];
+    try{
+      list = await HarVaultDB.listMeta();
+      this.cachedMetaList = list;
+    }catch(_){
+      list = this.cachedMetaList || [];
+    }
+    const activeMeta = list.find(s => s && s.sessionUuid === this.sessionUuid);
+    this.updateStatusBadge(activeMeta);
+    this.updateFolderButtonUI();
     if(!container) return;
-    const list = this.getAllSessions();
-    this.updateStatusBadge();
     if(!list.length){
-      container.innerHTML = '';
+      container.innerHTML = '<div style="font-size:11.5px;color:var(--text-2);padding:4px 2px">No saved HAR sessions yet — sessions auto-save silently as you browse.</div>';
       return;
     }
     container.innerHTML = list.map(s => {
       const isCurrent = s.sessionUuid === this.sessionUuid;
-      const entriesLen = (s.log && Array.isArray(s.log.entries)) ? s.log.entries.length : (s.entryCount || 0);
-      const tabsLen = s.tabCount || ((s._sessionState && Array.isArray(s._sessionState.tabs)) ? s._sessionState.tabs.length : 1);
-      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;font-size:11.5px">
-        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-          <code style="font-weight:700;color:var(--accent)">${escapeHtml(s.sessionUuid)}</code>
-          ${isCurrent ? '<span style="margin-left:6px;color:var(--ok);font-weight:600">(Active)</span>' : ''}
-          <span style="color:var(--text-2);margin-left:6px">${entriesLen} HAR reqs · ${tabsLen} tab(s)</span>
+      const entriesLen = s.entryCount || 0;
+      const sizeStr = formatBytes(s.byteSize || 0);
+      const when = (() => {
+        try{
+          const d = new Date(s.updatedAt || s.createdAt);
+          return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }catch(_){ return ''; }
+      })();
+      const domTxt = Array.isArray(s.domains) && s.domains.length ? (' · ' + s.domains.slice(0, 2).join(', ')) : '';
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;font-size:11.5px">
+        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1">
+          <code style="font-weight:700;color:var(--accent)">${escapeHtml(String(s.sessionUuid).slice(0, 8))}</code>
+          ${isCurrent ? '<span style="margin-left:5px;color:var(--ok);font-weight:600">(Active)</span>' : ''}
+          <span style="color:var(--text-2);margin-left:6px">${escapeHtml(when)} · ${entriesLen} reqs · ${escapeHtml(sizeStr)}${escapeHtml(domTxt)}</span>
         </div>
         <div style="display:flex;gap:5px;flex-shrink:0">
-          <button class="btn btn-sm" type="button" data-dl-session="${escapeAttr(s.sessionUuid)}">Download .HAR</button>
+          <button class="btn btn-sm" type="button" data-dl-session="${escapeAttr(s.sessionUuid)}">.HAR</button>
           <button class="btn btn-sm" type="button" data-load-session="${escapeAttr(s.sessionUuid)}">Load</button>
+          ${isCurrent ? '' : `<button class="btn btn-sm" type="button" data-del-session="${escapeAttr(s.sessionUuid)}" title="Delete session">×</button>`}
         </div>
       </div>`;
     }).join('');
@@ -13024,10 +13586,15 @@ const SessionHarVault = window.SessionHarVault = {
       btn.onclick = () => this.downloadSessionHar(btn.getAttribute('data-dl-session'));
     });
     container.querySelectorAll('[data-load-session]').forEach(btn => {
-      btn.onclick = () => {
-        const res = this.loadSessionByUuid(btn.getAttribute('data-load-session'));
-        if(res) showError('Session Loaded', `Restored Session UUID ${res.sessionUuid} (${res.entryCount} HAR entries).`);
+      btn.onclick = async () => {
+        try{
+          const res = await this.loadSessionByUuid(btn.getAttribute('data-load-session'));
+          if(res) showError('Session Loaded', `Restored Session ${String(res.sessionUuid).slice(0, 8)} (${res.entryCount} HAR entries).`);
+        }catch(err){ showError('Load Error', String(err && err.message || err)); }
       };
+    });
+    container.querySelectorAll('[data-del-session]').forEach(btn => {
+      btn.onclick = () => this.deleteSessionByUuid(btn.getAttribute('data-del-session'));
     });
   }
 };
@@ -13281,21 +13848,32 @@ if(harDlBtn){
     SessionHarVault.downloadSessionHar();
   };
 }
+const harZipAllBtn = document.getElementById('session-har-zip-all-btn');
+if(harZipAllBtn){
+  harZipAllBtn.onclick = () => {
+    SessionHarVault.downloadAllSessionsZip();
+  };
+}
+const harFolderBtn = document.getElementById('session-har-folder-btn');
+if(harFolderBtn){
+  harFolderBtn.onclick = () => {
+    SessionHarVault.toggleLinkedFolder();
+  };
+}
 
-$('#session-export-btn').onclick = () => {
-  SessionHarVault.saveCurrentSession();
-  SessionHarVault.renderSessionsList();
-  SessionHarVault.downloadSessionHar();
+$('#session-export-btn').onclick = async () => {
+  await SessionHarVault.saveCurrentSession({ mirrorDisk: true });
+  await SessionHarVault.renderSessionsList();
 };
 
 $('#session-file-input').onchange = (e) => {
   const file = e.target.files[0]; if(!file) return;
   const r = new FileReader();
-  r.onload = () => {
+  r.onload = async () => {
     try{
       const parsed = JSON.parse(r.result);
-      const res = SessionHarVault.loadSessionBundle(parsed);
-      showError('Session & HAR Restored', `Loaded Session UUID ${res.sessionUuid} (${res.entryCount} HAR entries).`);
+      const res = await SessionHarVault.loadSessionBundle(parsed);
+      showError('Session & HAR Restored', `Loaded Session ${String(res.sessionUuid).slice(0, 8)} (${res.entryCount} HAR entries).`);
     }catch(err){
       showError('Restore Error', String(err.message || err));
     }
