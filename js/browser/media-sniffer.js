@@ -204,6 +204,26 @@ async function playInCinema(rawUrl){
       if(typeof shaka === 'undefined') await PB.LazyLibs.ensureShaka();
       if(typeof shaka !== 'undefined' && shaka.Player && shaka.Player.isBrowserSupported()){
         shaka.polyfill.installAll();
+        if(shaka.net && shaka.net.NetworkingEngine && !shaka.net.NetworkingEngine._pbRegistered){
+          shaka.net.NetworkingEngine._pbRegistered = true;
+          const pbPlugin = function(uri, request){
+            let aborted = false;
+            const promise = (async () => {
+              const res = await workerFetch(uri, {
+                method: request.method || 'GET',
+                headers: request.headers || {},
+                body: request.body || null,
+                wantBinary: true
+              });
+              const raw = res && (res.buf || res.body);
+              const data = raw instanceof ArrayBuffer ? raw : (ArrayBuffer.isView(raw) ? raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) : new TextEncoder().encode(String(raw || '')).buffer);
+              return { uri: res.finalUrl || uri, originalUri: uri, data, headers: res.headers || {}, timeMs: 1 };
+            })();
+            return new shaka.util.AbortableOperation(promise, () => { aborted = true; return Promise.resolve(); });
+          };
+          shaka.net.NetworkingEngine.registerScheme('https', pbPlugin, shaka.net.NetworkingEngine.PluginPriority.PREFERRED);
+          shaka.net.NetworkingEngine.registerScheme('http', pbPlugin, shaka.net.NetworkingEngine.PluginPriority.PREFERRED);
+        }
         const player = new shaka.Player();
         await player.attach(video);
         state.shakaPlayer = player;

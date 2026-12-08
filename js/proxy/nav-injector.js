@@ -2729,13 +2729,18 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
         return u8.buffer;
       };
       const _bufToB64u = (buf) => {
-        const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+        if(typeof buf === 'string') return buf;
+        const u8 = ArrayBuffer.isView(buf) ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf);
         let bin = ''; for(let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
         return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       };
       const _callVirtualAuth = (action, pk) => new Promise((resolve, reject) => {
         const reqId = 'va_' + Math.random().toString(36).slice(2) + '_' + Date.now();
-        const safePk = Object.assign({}, pk, { challenge: _bufToB64u(pk.challenge) });
+        const safePk = Object.assign({}, pk, {
+          challenge: _bufToB64u(pk.challenge),
+          allowCredentials: Array.isArray(pk.allowCredentials) ? pk.allowCredentials.map(c => ({ id: _bufToB64u(c.id), type: c.type })) : undefined,
+          excludeCredentials: Array.isArray(pk.excludeCredentials) ? pk.excludeCredentials.map(c => ({ id: _bufToB64u(c.id), type: c.type })) : undefined
+        });
         function onRes(ev){
           const d = ev && ev.data;
           if(!d || d.type !== 'virtual-auth-result' || d.id !== reqId) return;

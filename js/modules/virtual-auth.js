@@ -64,6 +64,10 @@ PB.register('VirtualAuth', {
   async createCredential(publicKey, origin){
     if(!this.enabled || !window.crypto || !crypto.subtle) throw new DOMException('VirtualAuth disabled', 'NotAllowedError');
     const rpId = (publicKey.rp && publicKey.rp.id) || new URL(origin).hostname;
+    const existing = this.creds[rpId] || [];
+    if(Array.isArray(publicKey.excludeCredentials) && publicKey.excludeCredentials.some(ex => existing.some(c => c.id === ex.id))){
+      throw new DOMException('Credential already excluded', 'InvalidStateError');
+    }
     const challengeB64 = typeof publicKey.challenge === 'string' ? publicKey.challenge : this.b64uEncode(publicKey.challenge);
 
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
@@ -118,7 +122,13 @@ PB.register('VirtualAuth', {
     const rpId = publicKey.rpId || new URL(origin).hostname;
     const list = this.creds[rpId] || [];
     if(!list.length) throw new DOMException('No virtual passkey stored for ' + rpId, 'NotAllowedError');
-    const cred = list[list.length - 1];
+    let cred = list[list.length - 1];
+    if(Array.isArray(publicKey.allowCredentials) && publicKey.allowCredentials.length){
+      const allowIds = new Set(publicKey.allowCredentials.map(a => a && a.id).filter(Boolean));
+      const matched = list.find(c => allowIds.has(c.id));
+      if(!matched) throw new DOMException('No matching virtual passkey for allowCredentials', 'NotAllowedError');
+      cred = matched;
+    }
     cred.signCount = (cred.signCount || 1) + 1;
     this.save();
 
