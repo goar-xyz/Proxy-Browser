@@ -239,12 +239,33 @@ if(usImportBtn && usFileInput){
     r.onload = () => {
       const code = String(r.result || '');
       const added = PB.UserScripts.importUserScript(code, file.name);
-      showError('Userscript Imported', `Installed "${added.name}" (${added.matches.join(', ')})`);
+      renderInstalledUserscripts(); showError('Userscript Imported', `Installed "${added.name}" (${added.matches.join(', ')})`);
       e.target.value = '';
     };
     r.readAsText(file);
   };
 }
+
+
+function renderInstalledUserscripts(){
+  const box = document.getElementById('userscripts-installed-list');
+  if(!box || !window.PB || !PB.UserScripts) return;
+  const list = PB.UserScripts.list || [];
+  if(!list.length){
+    box.innerHTML = '<div style="font-size:11px;color:var(--text-2)">No .user.js scripts imported yet.</div>';
+    return;
+  }
+  box.innerHTML = '';
+  list.forEach((s) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg)';
+    row.innerHTML = `<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(s.name || 'Userscript')}</div><div style="font-size:10.5px;color:var(--text-2)">${escapeHtml((s.matches||['*']).join(', '))} · ${escapeHtml(s.runAt||'document-end')}</div></div><div style="display:flex;gap:6px"><button class="btn btn-sm" data-act="toggle">${s.enabled === false ? 'Enable' : 'Disable'}</button><button class="btn btn-sm" data-act="del">Remove</button></div>`;
+    row.querySelector('[data-act="toggle"]').onclick = () => { s.enabled = (s.enabled === false); PB.UserScripts.save(); renderInstalledUserscripts(); };
+    row.querySelector('[data-act="del"]').onclick = () => { PB.UserScripts.list = PB.UserScripts.list.filter(x => x.id !== s.id); PB.UserScripts.save(); renderInstalledUserscripts(); };
+    box.appendChild(row);
+  });
+}
+renderInstalledUserscripts();
 
 const usEl = $('#set-userscript');
 if(usEl){

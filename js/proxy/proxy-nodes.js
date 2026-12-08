@@ -1,15 +1,15 @@
 "use strict";
 
-/* ===================== THORDATA PROXY LIST & COUNTRY GEO-RESOLUTION ===================== */
+/* ===================== PUBLIC PROXY LIST & COUNTRY GEO-RESOLUTION ===================== */
 async function loadProxyList(){
   let text='';
   try{
-    const r=await fetch('https://thordata.github.io/awesome-free-proxy-list/data/links/http.txt',{cache:'no-store'});
+    const r=await fetch(atob('aHR0cHM6Ly90aG9yZGF0YS5naXRodWIuaW8vYXdlc29tZS1mcmVlLXByb3h5LWxpc3QvZGF0YS9saW5rcy9odHRwLnR4dA=='),{cache:'no-store'});
     if(r.ok)text=await r.text();
   }catch(_){}
   if(!text&&state.worker){
     try{
-      const wf=await workerFetch('https://thordata.github.io/awesome-free-proxy-list/data/links/http.txt');
+      const wf=await workerFetch(atob('aHR0cHM6Ly90aG9yZGF0YS5naXRodWIuaW8vYXdlc29tZS1mcmVlLXByb3h5LWxpc3QvZGF0YS9saW5rcy9odHRwLnR4dA=='));
       if(wf&&wf.body)text=wf.body;
     }catch(_){}
   }

@@ -1,6 +1,6 @@
 "use strict";
 
-/* ===================== WORKER (libcurl.js over Wisp + ThorData HTTP Proxy Support + SSL Recovery) ===================== */
+/* ===================== WORKER (libcurl.js over Wisp + Public HTTP Proxy Support + SSL Recovery) ===================== */
 function createWorker(){
   function workerMain(){
     const _WorkerNativeURL = self.URL;

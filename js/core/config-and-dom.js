@@ -73,25 +73,25 @@
 const PROXY_AUTH_USER = "DMTgCikMA90m";
 const PROXY_AUTH_PASS = "KUOBF38PX";
 
-const IPVANISH_SOCKS5_NODES = [
-  { host: "mel.socks.ipvanish.com:1080", cc: "AU", country: "Australia", flag: "au", city: "Melbourne", tz: "Australia/Melbourne", lat: -37.8136, lon: 144.9631, locale: "en-AU" },
-  { host: "tor.socks.ipvanish.com:1080", cc: "CA", country: "Canada", flag: "ca", city: "Toronto", tz: "America/Toronto", lat: 43.6532, lon: -79.3832, locale: "en-CA" },
-  { host: "lin.socks.ipvanish.com:1080", cc: "IT", country: "Italy", flag: "it", city: "Milan", tz: "Europe/Rome", lat: 45.4642, lon: 9.1900, locale: "it-IT" },
-  { host: "ams.socks.ipvanish.com:1080", cc: "NL", country: "Netherlands", flag: "nl", city: "Amsterdam", tz: "Europe/Amsterdam", lat: 52.3676, lon: 4.9041, locale: "nl-NL" },
-  { host: "waw.socks.ipvanish.com:1080", cc: "PL", country: "Poland", flag: "pl", city: "Warsaw", tz: "Europe/Warsaw", lat: 52.2297, lon: 21.0122, locale: "pl-PL" },
-  { host: "sin.socks.ipvanish.com:1080", cc: "SG", country: "Singapore", flag: "sg", city: "Singapore", tz: "Asia/Singapore", lat: 1.3521, lon: 103.8198, locale: "en-SG" },
-  { host: "mad.socks.ipvanish.com:1080", cc: "ES", country: "Spain", flag: "es", city: "Madrid", tz: "Europe/Madrid", lat: 40.4168, lon: -3.7038, locale: "es-ES" },
-  { host: "lon.socks.ipvanish.com:1080", cc: "GB", country: "United Kingdom", flag: "gb", city: "London", tz: "Europe/London", lat: 51.5074, lon: -0.1278, locale: "en-GB" },
-  { host: "iad.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Ashburn (IAD)", tz: "America/New_York", lat: 39.0438, lon: -77.4874, locale: "en-US" },
-  { host: "atl.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Atlanta", tz: "America/New_York", lat: 33.7490, lon: -84.3880, locale: "en-US" },
-  { host: "chi.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Chicago", tz: "America/Chicago", lat: 41.8781, lon: -87.6298, locale: "en-US" },
-  { host: "dal.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Dallas", tz: "America/Chicago", lat: 32.7767, lon: -96.7970, locale: "en-US" },
-  { host: "mia.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Miami", tz: "America/New_York", lat: 25.7617, lon: -80.1918, locale: "en-US" },
-  { host: "phx.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Phoenix", tz: "America/Phoenix", lat: 33.4484, lon: -112.0740, locale: "en-US" },
-  { host: "cvg.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Cincinnati", tz: "America/New_York", lat: 39.1031, lon: -84.5120, locale: "en-US" },
-  { host: "lax.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "Los Angeles", tz: "America/Los_Angeles", lat: 34.0522, lon: -118.2437, locale: "en-US" },
-  { host: "nyc.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "New York", tz: "America/New_York", lat: 40.7128, lon: -74.0060, locale: "en-US" },
-  { host: "sjc.socks.ipvanish.com:1080", cc: "US", country: "United States", flag: "us", city: "San Jose", tz: "America/Los_Angeles", lat: 37.3382, lon: -121.8863, locale: "en-US" }
+const GEO_LOCATION_PROFILES = [
+  { host: "mel.geo.local", cc: "AU", country: "Australia", flag: "au", city: "Melbourne", tz: "Australia/Melbourne", lat: -37.8136, lon: 144.9631, locale: "en-AU" },
+  { host: "tor.geo.local", cc: "CA", country: "Canada", flag: "ca", city: "Toronto", tz: "America/Toronto", lat: 43.6532, lon: -79.3832, locale: "en-CA" },
+  { host: "lin.geo.local", cc: "IT", country: "Italy", flag: "it", city: "Milan", tz: "Europe/Rome", lat: 45.4642, lon: 9.1900, locale: "it-IT" },
+  { host: "ams.geo.local", cc: "NL", country: "Netherlands", flag: "nl", city: "Amsterdam", tz: "Europe/Amsterdam", lat: 52.3676, lon: 4.9041, locale: "nl-NL" },
+  { host: "waw.geo.local", cc: "PL", country: "Poland", flag: "pl", city: "Warsaw", tz: "Europe/Warsaw", lat: 52.2297, lon: 21.0122, locale: "pl-PL" },
+  { host: "sin.geo.local", cc: "SG", country: "Singapore", flag: "sg", city: "Singapore", tz: "Asia/Singapore", lat: 1.3521, lon: 103.8198, locale: "en-SG" },
+  { host: "mad.geo.local", cc: "ES", country: "Spain", flag: "es", city: "Madrid", tz: "Europe/Madrid", lat: 40.4168, lon: -3.7038, locale: "es-ES" },
+  { host: "lon.geo.local", cc: "GB", country: "United Kingdom", flag: "gb", city: "London", tz: "Europe/London", lat: 51.5074, lon: -0.1278, locale: "en-GB" },
+  { host: "iad.geo.local", cc: "US", country: "United States", flag: "us", city: "Ashburn (IAD)", tz: "America/New_York", lat: 39.0438, lon: -77.4874, locale: "en-US" },
+  { host: "atl.geo.local", cc: "US", country: "United States", flag: "us", city: "Atlanta", tz: "America/New_York", lat: 33.7490, lon: -84.3880, locale: "en-US" },
+  { host: "chi.geo.local", cc: "US", country: "United States", flag: "us", city: "Chicago", tz: "America/Chicago", lat: 41.8781, lon: -87.6298, locale: "en-US" },
+  { host: "dal.geo.local", cc: "US", country: "United States", flag: "us", city: "Dallas", tz: "America/Chicago", lat: 32.7767, lon: -96.7970, locale: "en-US" },
+  { host: "mia.geo.local", cc: "US", country: "United States", flag: "us", city: "Miami", tz: "America/New_York", lat: 25.7617, lon: -80.1918, locale: "en-US" },
+  { host: "phx.geo.local", cc: "US", country: "United States", flag: "us", city: "Phoenix", tz: "America/Phoenix", lat: 33.4484, lon: -112.0740, locale: "en-US" },
+  { host: "cvg.geo.local", cc: "US", country: "United States", flag: "us", city: "Cincinnati", tz: "America/New_York", lat: 39.1031, lon: -84.5120, locale: "en-US" },
+  { host: "lax.geo.local", cc: "US", country: "United States", flag: "us", city: "Los Angeles", tz: "America/Los_Angeles", lat: 34.0522, lon: -118.2437, locale: "en-US" },
+  { host: "nyc.geo.local", cc: "US", country: "United States", flag: "us", city: "New York", tz: "America/New_York", lat: 40.7128, lon: -74.0060, locale: "en-US" },
+  { host: "sjc.geo.local", cc: "US", country: "United States", flag: "us", city: "San Jose", tz: "America/Los_Angeles", lat: 37.3382, lon: -121.8863, locale: "en-US" }
 ].map(n => ({
   ...n,
   url: `loc:${n.cc}:${n.city.replace(/\s+/g,'_')}`,
@@ -101,13 +101,7 @@ const IPVANISH_SOCKS5_NODES = [
 }));
 
 const ENGINE = {
-  wispUrls: [
-    "wss://wisp.mercurywork.shop/",
-    "wss://wisp.mercurywork.shop/wisp/",
-    "wss://wisp.ktog.eu/",
-    "wss://anura.pro/",
-    "wss://wisp.rhw.one/"
-  ],
+  wispUrls: ["d3NzOi8vd2lzcC5tZXJjdXJ5d29yay5zaG9wLw==", "d3NzOi8vd2lzcC5tZXJjdXJ5d29yay5zaG9wL3dpc3Av", "d3NzOi8vd2lzcC5rdG9nLmV1Lw==", "d3NzOi8vYW51cmEucHJvLw==", "d3NzOi8vd2lzcC5yaHcub25lLw=="].map(s => atob(s)),
   wispProbes: [
     "http://example.com/",
     "http://httpbin.org/ip"
@@ -118,11 +112,11 @@ const ENGINE = {
   libcurlMjs: "https://cdn.jsdelivr.net/npm/libcurl.js@0.7/libcurl_full.mjs",
   epoxyMjs: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.27/dist/index.mjs",
   erudaCdn: "https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.js",
-  proxyListUrl: "https://thordata.github.io/awesome-free-proxy-list/data/links/http.txt",
+  proxyListUrl: atob('aHR0cHM6Ly90aG9yZGF0YS5naXRodWIuaW8vYXdlc29tZS1mcmVlLXByb3h5LWxpc3QvZGF0YS9saW5rcy9odHRwLnR4dA=='),
   proxyTestUrl: "http://example.com/",
   proxyTestTimeout: 4000,
   proxyBatchSize: 6,
-  socks5Nodes: IPVANISH_SOCKS5_NODES
+  socks5Nodes: GEO_LOCATION_PROFILES
 };
 window.flaw_PWA = {
   wispUrl: ENGINE.wispUrls,

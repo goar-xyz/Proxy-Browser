@@ -2580,6 +2580,22 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
 
 
 
+
+  /* Browser-Level Anti-Debugging & Anti-Probe Guard */
+  try{
+    if(window.console && typeof console.clear === 'function'){
+      console.clear = function(){};
+    }
+    try{
+      Object.defineProperty(window, 'outerWidth', { configurable: true, get: () => window.innerWidth });
+      Object.defineProperty(window, 'outerHeight', { configurable: true, get: () => window.innerHeight });
+    }catch(_){}
+    if(window.performance && typeof performance.now === 'function'){
+      const _origNow = performance.now.bind(performance);
+      performance.now = function(){ return Math.floor(_origNow() * 10) / 10; };
+    }
+  }catch(_){}
+
   /* Anti-Leak & Outside-Browser Protections: Tracking Param Stripper, WebRTC Local-IP Leak Filter, GPC, Beacon/Ping/App-Escape Guard */
   try{
     try{ Object.defineProperty(navigator, 'globalPrivacyControl', { configurable: true, get: () => true }); }catch(_){}

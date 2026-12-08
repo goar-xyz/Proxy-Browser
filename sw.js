@@ -31,7 +31,16 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   // 1. Intercept and route all Scramjet 2.1.0 proxied requests
   if (self.$scramjetController && self.$scramjetController.shouldRoute(event)) {
-    event.respondWith(self.$scramjetController.route(event));
+    event.respondWith(
+      Promise.resolve(self.$scramjetController.route(event)).then((res) => {
+        try{
+          const h = new Headers(res.headers);
+          h.set('Referrer-Policy', 'no-referrer');
+          h.set('X-Content-Type-Options', 'nosniff');
+          return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+        }catch(_){ return res; }
+      })
+    );
     return;
   }
 
