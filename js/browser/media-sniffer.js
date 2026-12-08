@@ -141,6 +141,7 @@ function openMediaModal(initialUrl=''){
 function closeMediaModal(){
   DOM.mediaModal.classList.remove('on');
   if(state.hlsInstance){try{state.hlsInstance.destroy();}catch(e){}state.hlsInstance=null;}
+  if(state.shakaPlayer){try{state.shakaPlayer.destroy();}catch(e){}state.shakaPlayer=null;}
   const v=$('#cinema-video');
   if(v&&v.pause)v.pause();
 }
@@ -197,6 +198,21 @@ async function playInCinema(rawUrl){
   }
   DOM.cinemaContainer.innerHTML=`<video id="cinema-video" controls autoplay playsinline></video>`;
   const video=$('#cinema-video');
+  if(state.shakaPlayer){try{await state.shakaPlayer.destroy();}catch(e){}state.shakaPlayer=null;}
+  if(/\.(mpd|m3u8)(\?.*)?$/i.test(url)){
+    try{
+      if(typeof shaka === 'undefined') await PB.LazyLibs.ensureShaka();
+      if(typeof shaka !== 'undefined' && shaka.Player && shaka.Player.isBrowserSupported()){
+        shaka.polyfill.installAll();
+        const player = new shaka.Player();
+        await player.attach(video);
+        state.shakaPlayer = player;
+        await player.load(url);
+        video.play().catch(()=>{});
+        return;
+      }
+    }catch(_){}
+  }
   if(/\.m3u8(\?.*)?$/i.test(url)){ if(typeof Hls==='undefined'){ try{ await PB.LazyLibs.ensureHls(); }catch(_){} } }
     if(/\.m3u8(\?.*)?$/i.test(url)&&typeof Hls!=='undefined'&&Hls.isSupported()){
     const hls=new Hls();

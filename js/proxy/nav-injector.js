@@ -2713,25 +2713,74 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
   try{
     // Graceful WebAuthn / Passkey handling so 3rd-party rpId falls back cleanly to password / TOTP / email verification
     if(typeof PublicKeyCredential !== 'undefined'){
-      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(false);
+      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
       if(typeof PublicKeyCredential.isConditionalMediationAvailable === 'function'){
-        PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+        PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(true);
       }
     }
     if(navigator.credentials){
       const _origCredGet = navigator.credentials.get ? navigator.credentials.get.bind(navigator.credentials) : null;
       const _origCredCreate = navigator.credentials.create ? navigator.credentials.create.bind(navigator.credentials) : null;
-      navigator.credentials.get = async function(opts){
-        if(opts && opts.publicKey){
-          throw new DOMException('Passkeys unavailable in proxied origin — use password or TOTP fallback', 'NotAllowedError');
-        }
-        return _origCredGet ? _origCredGet(opts) : null;
+      const _b64uToBuf = (b64u) => {
+        let s = String(b64u || '').replace(/-/g, '+').replace(/_/g, '/');
+        while(s.length % 4) s += '=';
+        const bin = atob(s); const u8 = new Uint8Array(bin.length);
+        for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8.buffer;
       };
+      const _bufToB64u = (buf) => {
+        const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+        let bin = ''; for(let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      };
+      const _callVirtualAuth = (action, pk) => new Promise((resolve, reject) => {
+        const reqId = 'va_' + Math.random().toString(36).slice(2) + '_' + Date.now();
+        const safePk = Object.assign({}, pk, { challenge: _bufToB64u(pk.challenge) });
+        function onRes(ev){
+          const d = ev && ev.data;
+          if(!d || d.type !== 'virtual-auth-result' || d.id !== reqId) return;
+          window.removeEventListener('message', onRes);
+          if(d.error) reject(new DOMException(d.error, 'NotAllowedError'));
+          else resolve(d.result);
+        }
+        window.addEventListener('message', onRes);
+        window.top.postMessage({ type: 'flaw-virtual-auth', id: reqId, action, publicKey: safePk, origin: ORIGIN }, '*');
+        setTimeout(() => { window.removeEventListener('message', onRes); reject(new DOMException('VirtualAuth timeout', 'NotAllowedError')); }, 6000);
+      });
       navigator.credentials.create = async function(opts){
         if(opts && opts.publicKey){
-          throw new DOMException('Passkey registration unavailable in proxied origin', 'NotAllowedError');
+          const r = await _callVirtualAuth('create', opts.publicKey);
+          const rawId = _b64uToBuf(r.rawIdB64);
+          return {
+            id: r.id, rawId, type: 'public-key', authenticatorAttachment: 'platform',
+            getClientExtensionResults: () => ({}),
+            response: {
+              clientDataJSON: _b64uToBuf(r.clientDataB64),
+              attestationObject: _b64uToBuf(r.attestationB64),
+              getTransports: () => ['internal'],
+              getAuthenticatorData: () => _b64uToBuf(r.authDataB64),
+              getPublicKeyAlgorithm: () => -7
+            }
+          };
         }
         return _origCredCreate ? _origCredCreate(opts) : null;
+      };
+      navigator.credentials.get = async function(opts){
+        if(opts && opts.publicKey){
+          const r = await _callVirtualAuth('get', opts.publicKey);
+          const rawId = _b64uToBuf(r.rawIdB64);
+          return {
+            id: r.id, rawId, type: 'public-key', authenticatorAttachment: 'platform',
+            getClientExtensionResults: () => ({}),
+            response: {
+              clientDataJSON: _b64uToBuf(r.clientDataB64),
+              authenticatorData: _b64uToBuf(r.authDataB64),
+              signature: _b64uToBuf(r.signatureB64),
+              userHandle: null
+            }
+          };
+        }
+        return _origCredGet ? _origCredGet(opts) : null;
       };
     }
   }catch(_){}

@@ -147,6 +147,21 @@ window.addEventListener('message',async(e)=>{
       }).catch(()=>{});
     }
   }
+
+  if(d.type==='flaw-virtual-auth'&&d.id&&d.publicKey&&window.PB&&PB.VirtualAuth){
+    (async()=>{
+      try{
+        const res = d.action==='create'
+          ? await PB.VirtualAuth.createCredential(d.publicKey, d.origin||'https://example.com')
+          : await PB.VirtualAuth.getAssertion(d.publicKey, d.origin||'https://example.com');
+        if(e.source) e.source.postMessage({type:'virtual-auth-result',id:d.id,result:res},'*');
+      }catch(err){
+        if(e.source) e.source.postMessage({type:'virtual-auth-result',id:d.id,error:String(err&&err.message||err)},'*');
+      }
+    })();
+    return;
+  }
+
   if(d.type==='proxy-child-iframe'&&d.id&&d.url){
     (async()=>{
       try{
