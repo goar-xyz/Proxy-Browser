@@ -2579,6 +2579,52 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
 
 
 
+
+  /* Anti-Leak & Outside-Browser Protections: Tracking Param Stripper, WebRTC Local-IP Leak Filter, GPC, Beacon/Ping/App-Escape Guard */
+  try{
+    try{ Object.defineProperty(navigator, 'globalPrivacyControl', { configurable: true, get: () => true }); }catch(_){}
+    const _stripTrackers = function(rawUrl){
+      try{
+        const u = new URL(rawUrl, BASE_URL);
+        const drop = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content','fbclid','gclid','yclid','mc_eid','ref_src','_hsenc'];
+        let changed = false;
+        for(const p of drop){ if(u.searchParams.has(p)){ u.searchParams.delete(p); changed = true; } }
+        return changed ? u.href : rawUrl;
+      }catch(_){ return rawUrl; }
+    };
+    window.__pbStripTrackers = _stripTrackers;
+
+    document.addEventListener('click', function(ev){
+      const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+      if(!a) return;
+      if(a.hasAttribute('ping')) a.removeAttribute('ping');
+      const href = String(a.getAttribute('href') || '').trim();
+      if(/^(intent:|market:|sms:|tel:|tg:|whatsapp:)/i.test(href)){
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
+
+    if(typeof window.RTCPeerConnection === 'function'){
+      const _OrigRTC = window.RTCPeerConnection;
+      window.RTCPeerConnection = function(cfg, constraints){
+        const pc = new _OrigRTC(cfg, constraints);
+        const _origAdd = pc.addEventListener.bind(pc);
+        pc.addEventListener = function(type, fn, opts){
+          if(type === 'icecandidate' && typeof fn === 'function'){
+            return _origAdd(type, function(ev){
+              if(ev && ev.candidate && ev.candidate.candidate && /typ host|\.local\b/i.test(ev.candidate.candidate)) return;
+              return fn.call(this, ev);
+            }, opts);
+          }
+          return _origAdd(type, fn, opts);
+        };
+        return pc;
+      };
+      window.RTCPeerConnection.prototype = _OrigRTC.prototype;
+    }
+  }catch(_){}
+
   /* Firefox CaptchaDetectionChild Patterns + Virtualized window.top / ancestorOrigins for CAPTCHA & Nested Frames */
   try{
     const _captchaMatchers = [

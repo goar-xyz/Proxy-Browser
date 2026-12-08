@@ -160,44 +160,8 @@ bindSwitch('#set-disable-ctx',on=>{
 bindSwitch('#set-sync-mode', on => { PB.Sync.enabled = on; store.set('s.syncmode', on); PB.Sync.updateStatusUI(); });
 const syncShareBtn = document.getElementById('sync-share-btn');
 if(syncShareBtn) syncShareBtn.onclick = () => PB.Sync.shareSyncSnapshot();
-const saveGitInputs = (enabledOverride) => {
-  const cur = PB.AutoArchive.getGitConfig();
-  PB.AutoArchive.saveGitConfig({
-    enabled: typeof enabledOverride === 'boolean' ? enabledOverride : cur.enabled,
-    repo: $('#git-repo-input') ? $('#git-repo-input').value : cur.repo,
-    folder: $('#git-folder-input') ? $('#git-folder-input').value : cur.folder,
-    branch: cur.branch || 'main',
-    token: $('#git-token-input') ? $('#git-token-input').value : cur.token
-  });
-};
-bindSwitch('#set-git-autosync', on => { saveGitInputs(on); if(on) PB.AutoArchive.captureAndSync(true); });
-['#git-repo-input','#git-folder-input','#git-token-input'].forEach(sel => {
-  const el = $(sel);
-  if(el) el.addEventListener('change', () => saveGitInputs());
-});
-const gitPushBtn = document.getElementById('git-push-now-btn');
-if(gitPushBtn) gitPushBtn.onclick = async () => {
-  saveGitInputs();
-  const cfg = PB.AutoArchive.getGitConfig();
-  if(!cfg.repo || !cfg.token){ showError('Git Config Needed', 'Enter owner/repo and a GitHub Personal Access Token (Contents: Read & Write) to commit directly to your repo.'); return; }
-  await PB.AutoArchive.captureAndSync(true);
-};
-const gitZipBtn = document.getElementById('git-export-all-zip-btn');
-if(gitZipBtn) gitZipBtn.onclick = () => PB.AutoArchive.exportAllSessionsZip();
-const webgpuTestBtn = document.getElementById('webgpu-test-btn');
-if(webgpuTestBtn){
-  webgpuTestBtn.onclick = async () => {
-    PB.WebGPU.updateStatusUI('Running WebGPU adapter probe & WGSL compute test…');
-    const res = await PB.WebGPU.runComputeSelfTest();
-    if(res.ok){
-      const info = res.summary.adapterInfo || {};
-      const gpuLabel = [info.vendor, info.architecture].filter(Boolean).join(' · ') || 'GPU';
-      PB.WebGPU.updateStatusUI(`Verified: ${gpuLabel} · ${res.summary.preferredFormat} · WGSL compute [${res.output.join(',')}] in ${res.elapsedMs} ms`);
-    }else{
-      PB.WebGPU.updateStatusUI(res.reason || 'WebGPU unavailable in this browser');
-    }
-  };
-}
+const exportZipBtn = document.getElementById('export-all-sessions-zip-btn');
+if(exportZipBtn) exportZipBtn.onclick = () => PB.AutoArchive.exportAllSessionsZip();
 bindSwitch('#set-adblock',on=>{state.settings.adblock=on;store.set('s.adblock',on);});
 bindSwitch('#set-dnt',on=>{state.settings.dnt=on;store.set('s.dnt',on);});
 bindSwitch('#set-cookies',on=>{state.settings.cookies=on;store.set('s.cookies',on);});
@@ -263,6 +227,25 @@ if($('#ca-file-input'))$('#ca-file-input').onchange=e=>{
   };
   r.readAsText(file);
 };
+
+const usImportBtn = document.getElementById('us-import-btn');
+const usFileInput = document.getElementById('us-file-input');
+if(usImportBtn && usFileInput){
+  usImportBtn.onclick = () => usFileInput.click();
+  usFileInput.onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      const code = String(r.result || '');
+      const added = PB.UserScripts.importUserScript(code, file.name);
+      showError('Userscript Imported', `Installed "${added.name}" (${added.matches.join(', ')})`);
+      e.target.value = '';
+    };
+    r.readAsText(file);
+  };
+}
+
 const usEl = $('#set-userscript');
 if(usEl){
   usEl.onchange=e=>{ state.settings.userscript=e.target.value;store.set('s.userscript',state.settings.userscript); };

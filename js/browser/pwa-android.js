@@ -399,15 +399,6 @@ const AndroidPWAEngine = window.AndroidPWAEngine = {
   init(){
     this.installOnWindow(window);
     this.requestAllPermissions().catch(() => {});
-    const btn = document.getElementById('android-grant-all-btn');
-    if(btn){
-      btn.onclick = async () => {
-        const res = await this.requestAllPermissions();
-        if(window.Android && typeof window.Android.showToast === 'function'){
-          window.Android.showToast(`Granted ${res.count} Android PWA permissions`);
-        }
-      };
-    }
   }
 };
 

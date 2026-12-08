@@ -98,6 +98,39 @@ async function init(){
   };
   window.PBBatchDOM.start();
 
+
+  /* Phone Hardware/Gesture Back Button Trap — keeps Back navigation inside the browser PWA instead of exiting */
+  try{
+    const armBackGuard = () => {
+      try{
+        if(!history.state || !history.state.pbGuard){
+          history.pushState({ pbGuard: true }, '', location.href);
+        }
+      }catch(_){}
+    };
+    armBackGuard();
+    window.addEventListener('popstate', () => {
+      try{
+        if(DOM.menuSheet && DOM.menuSheet.classList.contains('on')){ closeMenu(); armBackGuard(); return; }
+        if(DOM.tabSwitcher && DOM.tabSwitcher.classList.contains('on')){ closeTabSwitcher(); armBackGuard(); return; }
+        if(DOM.mediaModal && DOM.mediaModal.classList.contains('on')){ closeMediaModal(); armBackGuard(); return; }
+        if(DOM.findBar && DOM.findBar.classList.contains('on')){ toggleFind(false); armBackGuard(); return; }
+        if(DOM.settingsPage && DOM.settingsPage.classList.contains('on')){ closeSettings(); armBackGuard(); return; }
+        if(DOM.historyPage && DOM.historyPage.classList.contains('on')){ closeHistory(); armBackGuard(); return; }
+        if(DOM.bookmarksPage && DOM.bookmarksPage.classList.contains('on')){ closeBookmarks(); armBackGuard(); return; }
+        if(DOM.cookiesPage && DOM.cookiesPage.classList.contains('on')){ closeCookies(); armBackGuard(); return; }
+        if(DOM.downloadsPage && DOM.downloadsPage.classList.contains('on')){ closeDownloads(); armBackGuard(); return; }
+        const tab = getActiveTab();
+        if(DOM.viewport && DOM.viewport.classList.contains('on') && tab){
+          if(tab.histIdx > 0){ goBack(); }
+          else{ goHomeAction(); }
+        }
+      }finally{
+        setTimeout(armBackGuard, 0);
+      }
+    });
+  }catch(_){}
+
   document.addEventListener('keydown', (e) => {
     if(e.key === 'Escape'){
       if(DOM.menuSheet && DOM.menuSheet.classList.contains('on')){ closeMenu(); e.preventDefault(); return; }
