@@ -1,0 +1,9 @@
+{
+  "name": "Proxy Browser",
+  "short_name": "ProxyBrowser",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#202124",
+  "theme_color": "#202124",
+  "description": "Modular Scramjet 2.1.0 + Wisp Proxy Browser PWA"
+}
