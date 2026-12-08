@@ -162,6 +162,57 @@ const syncShareBtn = document.getElementById('sync-share-btn');
 if(syncShareBtn) syncShareBtn.onclick = () => PB.Sync.shareSyncSnapshot();
 const exportZipBtn = document.getElementById('export-all-sessions-zip-btn');
 if(exportZipBtn) exportZipBtn.onclick = () => PB.AutoArchive.exportAllSessionsZip();
+
+(function bindS3SessionUI(){
+  if(!window.PB || !PB.S3Sessions) return;
+  const idEl = document.getElementById('s3-session-id');
+  const secEl = document.getElementById('s3-session-secret');
+  const epEl = document.getElementById('s3-endpoint-input');
+  const bkEl = document.getElementById('s3-bucket-input');
+  const akEl = document.getElementById('s3-ak-input');
+  const skEl = document.getElementById('s3-sk-input');
+  const ident = PB.S3Sessions.getSessionIdentity();
+  const cfg = PB.S3Sessions.getConfig();
+  if(idEl) idEl.value = ident.id;
+  if(secEl) secEl.value = ident.secret;
+  if(epEl) epEl.value = cfg.endpoint;
+  if(bkEl) bkEl.value = cfg.bucket;
+  if(akEl) akEl.value = cfg.accessKey;
+  if(skEl) skEl.value = cfg.secretKey;
+  const persistCfg = () => {
+    PB.S3Sessions.saveConfig({
+      endpoint: epEl ? epEl.value.trim().replace(/\/+$/, '') : '',
+      bucket: bkEl ? bkEl.value.trim() : '',
+      region: 'auto',
+      prefix: 'sessions',
+      accessKey: akEl ? akEl.value.trim() : '',
+      secretKey: skEl ? skEl.value.trim() : '',
+      presignedBase: '',
+      autoSync: true
+    });
+  };
+  [epEl, bkEl, akEl, skEl].forEach(el => { if(el) el.addEventListener('change', persistCfg); });
+  const saveBtn = document.getElementById('s3-save-btn');
+  if(saveBtn) saveBtn.onclick = async () => {
+    persistCfg();
+    try{ await PB.S3Sessions.saveToS3(); }
+    catch(err){ showError('S3 Save Failed', String(err && err.message || err)); }
+  };
+  const resBtn = document.getElementById('s3-resume-btn');
+  if(resBtn) resBtn.onclick = async () => {
+    persistCfg();
+    try{ await PB.S3Sessions.resumeFromS3(idEl ? idEl.value : '', secEl ? secEl.value : ''); }
+    catch(err){ showError('S3 Resume Failed', String(err && err.message || err)); }
+  };
+  const cpBtn = document.getElementById('s3-copy-link-btn');
+  if(cpBtn) cpBtn.onclick = () => {
+    const cur = PB.S3Sessions.getSessionIdentity();
+    const u = `${location.origin}${location.pathname}?session=${encodeURIComponent(cur.id)}&key=${encodeURIComponent(cur.secret)}`;
+    navigator.clipboard && navigator.clipboard.writeText(u);
+    showError('Resume Link Copied', 'Keep this link private—anyone with both the ID and Key can decrypt and resume your session.');
+  };
+})();
+
 bindSwitch('#set-adblock',on=>{state.settings.adblock=on;store.set('s.adblock',on);});
 bindSwitch('#set-dnt',on=>{state.settings.dnt=on;store.set('s.dnt',on);});
 bindSwitch('#set-cookies',on=>{state.settings.cookies=on;store.set('s.cookies',on);});

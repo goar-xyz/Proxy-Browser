@@ -155,5 +155,31 @@ PB.register('Crypto', {
       iv: this.toBase64Url(iv),
       data: this.toBase64Url(cipherBuf)
     };
+  },
+
+  async decryptString(cipherObj, passphrase){
+    if(!this.hasSubtle()) throw new Error('WebCrypto unavailable');
+    const dec = new TextDecoder();
+    const enc = new TextEncoder();
+    const b64uToU8 = (s) => {
+      let b = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+      while(b.length % 4) b += '=';
+      const bin = atob(b); const out = new Uint8Array(bin.length);
+      for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    };
+    const salt = b64uToU8(cipherObj.salt);
+    const iv = b64uToU8(cipherObj.iv);
+    const data = b64uToU8(cipherObj.data);
+    const keyMat = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    const aesKey = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+      keyMat,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, data);
+    return dec.decode(plainBuf);
   }
 });

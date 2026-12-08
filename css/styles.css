@@ -608,3 +608,6 @@ body.wv-fullscreen #bottombar{display:none !important;}
 .osm-controls{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:4px;z-index:6;}
 .osm-controls button{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:rgba(22,28,44,.88);color:var(--text);font:700 15px/1 inherit;cursor:pointer;}
 .osm-attrib{position:absolute;bottom:4px;right:6px;background:rgba(0,0,0,.55);color:#ddd;font-size:9.5px;padding:1px 5px;border-radius:4px;z-index:6;pointer-events:none;}
+
+#brand-pill img,#home-brand-logo{width:24px;height:24px;border-radius:6px;box-shadow:0 0 0 1px rgba(138,180,248,.45)}
+#home-brand-logo{width:64px;height:64px;border-radius:16px}

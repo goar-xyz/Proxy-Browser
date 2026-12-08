@@ -73,6 +73,7 @@ async function init(){
     PB.WispAuto.selectFastest().catch(()=>{});
   if(PB.WispAuto.startPeriodicFailover) PB.WispAuto.startPeriodicFailover();
   PB.AutoArchive.init();
+  if(PB.S3Sessions) PB.S3Sessions.init();
   PB.ScramjetSW.init().catch(()=>{});
   PB.Sync.init();
   PB.Palette.initUI();
