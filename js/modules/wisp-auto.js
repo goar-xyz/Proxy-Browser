@@ -75,5 +75,19 @@ PB.register('WispAuto', {
     }catch(_){}
     this.probing = false;
     return this.bestWisp;
+  },
+
+  startPeriodicFailover(intervalMs = 90000){
+    if(this._failoverTimer) return;
+    this._failoverTimer = setInterval(async () => {
+      try{
+        const cur = state.wispUrl || this.bestWisp;
+        if(!cur) return;
+        const probe = await this.pingWs(cur, 2800);
+        if(!probe.ok || probe.ms > 2400){
+          await this.selectFastest();
+        }
+      }catch(_){}
+    }, intervalMs);
   }
 });

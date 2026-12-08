@@ -2,29 +2,68 @@
 
 /* ===================== PUBLIC PROXY LIST & COUNTRY GEO-RESOLUTION ===================== */
 async function loadProxyList(){
-  let text='';
+  const urls = [];
+  const metaMap = new Map();
   try{
-    const r=await fetch(atob('aHR0cHM6Ly90aG9yZGF0YS5naXRodWIuaW8vYXdlc29tZS1mcmVlLXByb3h5LWxpc3QvZGF0YS9saW5rcy9odHRwLnR4dA=='),{cache:'no-store'});
-    if(r.ok)text=await r.text();
+    const r = await fetch(atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='), { cache: 'no-store' });
+    if(r.ok){
+      const rows = await r.json();
+      if(Array.isArray(rows) && rows.length){
+        const typeScore = { residential: 0, mobile: 1, corporate: 2 };
+        const eliteOnly = rows
+          .filter(x => x && x.uri && x.anonymity === 'elite')
+          .sort((a, b) => (a.latencyMs || 9999) - (b.latencyMs || 9999) || (typeScore[(a.ipType||'').toLowerCase()] ?? 3) - (typeScore[(b.ipType||'').toLowerCase()] ?? 3));
+        const pool = eliteOnly.length ? eliteOnly : rows.filter(x => x && x.uri);
+        pool.slice(0, 120).forEach(x => {
+          urls.push(x.uri);
+          metaMap.set(x.uri, {
+            cc: (x.countryCode || 'XX').toUpperCase(),
+            country: x.country || x.countryCode || 'Unknown',
+            city: x.city || '',
+            flag: (x.countryCode || 'un').toLowerCase(),
+            ipType: x.ipType || '',
+            latencyMs: x.latencyMs || null,
+            anonymity: x.anonymity || 'elite'
+          });
+        });
+      }
+    }
   }catch(_){}
-  if(!text&&state.worker){
-    try{
-      const wf=await workerFetch(atob('aHR0cHM6Ly90aG9yZGF0YS5naXRodWIuaW8vYXdlc29tZS1mcmVlLXByb3h5LWxpc3QvZGF0YS9saW5rcy9odHRwLnR4dA=='));
-      if(wf&&wf.body)text=wf.body;
-    }catch(_){}
+
+  if(!urls.length){
+    for(const ep of [atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2Zhc3Rlc3QudHh0'), atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2VsaXRlLnR4dA==')]){
+      try{
+        let text = '';
+        const r = await fetch(ep, { cache: 'no-store' }).catch(() => null);
+        if(r && r.ok) text = await r.text();
+        else if(state.worker){
+          const wf = await workerFetch(ep).catch(() => null);
+          if(wf && wf.body) text = wf.body;
+        }
+        if(text){
+          text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).forEach(line => {
+            const u = /^[a-z0-9]+:\/\//i.test(line) ? line : ('http://' + line);
+            if(!urls.includes(u)) urls.push(u);
+          });
+          if(urls.length) break;
+        }
+      }catch(_){}
+    }
   }
-  if(!text)return state.proxyList||[];
-  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#'));
-  const urls=[];
-  for(const line of lines){
-    let u=line;
-    if(!/^[a-z0-9]+:\/\//i.test(u))u='http://'+u;
-    try{
-      const parsed=new URL(u);
-      if(parsed.hostname&&parsed.port)urls.push(u);
-    }catch(e){}
+
+  if(urls.length){
+    state.proxyList = urls;
+    metaMap.forEach((m, u) => state.proxyMeta.set(u, m));
+    if(!state.activeProxy || String(state.activeProxy).startsWith('loc:')){
+      state.activeProxy = urls[0];
+      store.set('s.activeproxy', urls[0]);
+    }
+    updateProxyDropdown();
   }
-  return urls;
+  if(!window._pbProxyRefreshTimer){
+    window._pbProxyRefreshTimer = setInterval(() => { loadProxyList().catch(()=>{}); }, 3 * 3600 * 1000);
+  }
+  return state.proxyList || [];
 }
 
 function resolveCountryForHost(host){

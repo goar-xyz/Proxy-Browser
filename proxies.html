@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Proxy Browser — Live Proxy &amp; Wisp Availability</title>
+  <style>
+    :root{
+      --bg:#13151a;--surface:#1c1f26;--surface2:#252a34;--border:#2f3542;
+      --text:#e8eaed;--text2:#9aa0a6;--accent:#8ab4f8;--ok:#81c995;--warn:#fdd663;--bad:#f28b82;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    header{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--border);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    h1{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:10px}
+    .sub{font-size:11.5px;color:var(--text2)}
+    .wrap{max-width:1280px;margin:0 auto;padding:16px}
+    .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+    .kpi{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+    .kpi-v{font:600 20px/1.2 ui-monospace,monospace;color:var(--accent)}
+    .kpi-l{font-size:11px;color:var(--text2);margin-top:3px}
+    .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:12px}
+    input,select{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:7px;font:12.5px inherit}
+    input{flex:1;min-width:190px}
+    .btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 11px;border-radius:7px;font:500 12px inherit;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+    .btn:hover{border-color:var(--accent)}
+    .btn.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+    .table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:66vh}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+    th{position:sticky;top:0;background:var(--surface2);font-weight:600;color:var(--text2);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+    tr:hover td{background:rgba(138,180,248,.05)}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+    .pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600}
+    .p-elite{background:rgba(129,201,149,.15);color:var(--ok)}
+    .p-anon{background:rgba(253,214,99,.15);color:var(--warn)}
+    .p-trans{background:rgba(242,139,130,.15);color:var(--bad)}
+    .p-type{background:rgba(138,180,248,.14);color:var(--accent)}
+    .wisp-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    .wisp-chip{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:11.5px;display:flex;align-items:center;gap:8px}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--text2)}
+    .dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+    .toast{position:fixed;bottom:16px;right:16px;background:var(--surface2);border:1px solid var(--accent);color:var(--text);padding:8px 14px;border-radius:8px;font-size:12px;display:none;z-index:50}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Proxy &amp; Relay Availability</h1>
+      <div class="sub" id="meta-line">Loading 3-hour self-checked pool &amp; Wisp relays…</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="./index.html">Back to Browser</a>
+      <button class="btn" id="btn-probe-wisp" type="button">Probe Wisp Relays</button>
+      <button class="btn" id="btn-copy-txt" type="button">Copy Filtered .txt</button>
+      <button class="btn" id="btn-dl-json" type="button">Export .json</button>
+      <button class="btn primary" id="btn-refresh" type="button">Refresh Feed</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="wisp-row" id="wisp-row"></div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-v" id="k-total">—</div><div class="kpi-l">Unique Live Exit IPs</div></div>
+      <div class="kpi"><div class="kpi-v" id="k-elite">—</div><div class="kpi-l">Elite Anonymity</div></div>
+      <div class="kpi"><div class="kpi-v" id="k-res">—</div><div class="kpi-l">Residential / Mobile</div></div>
+      <div class="kpi"><div class="kpi-v" id="k-fast">—</div><div class="kpi-l">Fastest Latency</div></div>
+      <div class="kpi"><div class="kpi-v" id="k-countries">—</div><div class="kpi-l">Countries</div></div>
+    </div>
+
+    <div class="bar">
+      <input type="search" id="q" placeholder="Filter by IP, URI, country, city, ISP, ASN…">
+      <select id="f-proto"><option value="">All Protocols</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option><option value="socks4">SOCKS4</option></select>
+      <select id="f-anon"><option value="">All Anonymity</option><option value="elite">Elite</option><option value="anonymous">Anonymous</option><option value="transparent">Transparent</option></select>
+      <select id="f-type"><option value="">All IP Types</option><option value="Residential">Residential</option><option value="Mobile">Mobile</option><option value="Corporate">Corporate</option></select>
+      <select id="f-cc"><option value="">All Countries</option></select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Proxy URI</th>
+            <th>Proto</th>
+            <th>Anonymity</th>
+            <th>IP Type</th>
+            <th>Location</th>
+            <th>Exit IP</th>
+            <th>Latency</th>
+            <th>ISP / ASN</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text2)">Loading verified proxy feed…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+  "use strict";
+  (function(){
+    const FEED_URLS = [
+      atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='),
+      atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L2doL2dvYXIteHl6L1Byb3h5QG1haW4vZGF0YS9saXZlL2xpdmUuanNvbg==')
+    ];
+    const ARCHIVE_IDX = atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9hcmNoaXZlL2luZGV4Lmpzb24=');
+    const WISP_RELAYS = [
+      'd3NzOi8vd2lzcC5tZXJjdXJ5d29yay5zaG9wLw==',
+      'd3NzOi8vd2lzcC5tZXJjdXJ5d29yay5zaG9wL3dpc3Av',
+      'd3NzOi8vd2lzcC5rdG9nLmV1Lw==',
+      'd3NzOi8vYW51cmEucHJvLw==',
+      'd3NzOi8vd2lzcC5yaHcub25lLw=='
+    ].map(s => atob(s));
+
+    let allRows = [];
+    let filteredRows = [];
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    function toast(msg){
+      const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+      clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2200);
+    }
+
+    async function probeWisp(url){
+      const t0 = performance.now();
+      return new Promise((resolve) => {
+        let done = false;
+        try{
+          const ws = new WebSocket(url);
+          const timer = setTimeout(() => { if(done) return; done = true; try{ ws.close(); }catch(_){} resolve({ url, ok: false, ms: null }); }, 3000);
+          ws.onopen = () => { if(done) return; done = true; clearTimeout(timer); try{ ws.close(); }catch(_){} resolve({ url, ok: true, ms: Math.round(performance.now() - t0) }); };
+          ws.onerror = () => { if(done) return; done = true; clearTimeout(timer); resolve({ url, ok: false, ms: null }); };
+        }catch(_){ resolve({ url, ok: false, ms: null }); }
+      });
+    }
+
+    async function runWispProbes(){
+      const box = $('wisp-row');
+      box.innerHTML = WISP_RELAYS.map((u, i) => `<div class="wisp-chip" id="wc-${i}"><span class="dot"></span><span>Relay #${i+1}</span><span class="mono" style="color:var(--text2)">probing…</span></div>`).join('');
+      await Promise.all(WISP_RELAYS.map(async (u, i) => {
+        const res = await probeWisp(u);
+        const el = document.getElementById('wc-' + i);
+        if(!el) return;
+        el.innerHTML = `<span class="dot ${res.ok ? 'ok' : 'bad'}"></span><span>Relay #${i+1}</span><span class="mono" style="color:${res.ok ? 'var(--ok)' : 'var(--bad)'}">${res.ok ? (res.ms + ' ms') : 'offline'}</span>`;
+      }));
+    }
+
+    function applyFilters(){
+      const q = ($('q').value || '').trim().toLowerCase();
+      const pr = $('f-proto').value;
+      const an = $('f-anon').value;
+      const tp = $('f-type').value;
+      const cc = $('f-cc').value;
+      filteredRows = allRows.filter(r => {
+        if(pr && r.proto !== pr) return false;
+        if(an && r.anonymity !== an) return false;
+        if(tp && r.ipType !== tp) return false;
+        if(cc && r.countryCode !== cc) return false;
+        if(q){
+          const hay = `${r.uri} ${r.exitIp} ${r.country} ${r.countryCode} ${r.city} ${r.isp} ${r.asn}`.toLowerCase();
+          if(!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      renderTable();
+    }
+
+    function renderTable(){
+      const tb = $('tbody');
+      if(!filteredRows.length){
+        tb.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text2)">No proxies match current filters.</td></tr>';
+        return;
+      }
+      tb.innerHTML = '';
+      filteredRows.slice(0, 500).forEach(r => {
+        const tr = document.createElement('tr');
+        const anonCls = r.anonymity === 'elite' ? 'p-elite' : (r.anonymity === 'anonymous' ? 'p-anon' : 'p-trans');
+        const loc = [r.countryCode, r.city || r.country].filter(Boolean).join(' · ');
+        tr.innerHTML = `
+          <td class="mono">${esc(r.uri)}</td>
+          <td class="mono">${esc((r.proto||'').toUpperCase())}</td>
+          <td><span class="pill ${anonCls}">${esc(r.anonymity||'unknown')}</span></td>
+          <td><span class="pill p-type">${esc(r.ipType||'Unknown')}</span></td>
+          <td>${esc(loc)}</td>
+          <td class="mono">${esc(r.exitIp||'')}</td>
+          <td class="mono">${r.latencyMs != null ? (r.latencyMs + ' ms') : '—'}</td>
+          <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis" title="${esc((r.isp||'')+' '+(r.asn||''))}">${esc(r.isp || r.asn || '—')}</td>
+          <td style="display:flex;gap:6px">
+            <button class="btn" data-act="copy">Copy</button>
+            <button class="btn primary" data-act="use">Use</button>
+          </td>`;
+        tr.querySelector('[data-act="copy"]').onclick = () => {
+          navigator.clipboard && navigator.clipboard.writeText(r.uri);
+          toast('Copied ' + r.uri);
+        };
+        tr.querySelector('[data-act="use"]').onclick = () => {
+          try{
+            localStorage.setItem('s.activeproxy', JSON.stringify(r.uri));
+            if(typeof BroadcastChannel !== 'undefined'){
+              const ch = new BroadcastChannel('proxy-browser-sync-v1');
+              ch.postMessage({ sender: 'proxies-page', kind: 'activeProxy', payload: r.uri, ts: Date.now() });
+              ch.close();
+            }
+          }catch(_){}
+          toast('Active browser proxy set to ' + r.uri);
+        };
+        tb.appendChild(tr);
+      });
+    }
+
+    async function loadFeed(){
+      let rows = null;
+      for(const u of FEED_URLS){
+        try{
+          const res = await fetch(u, { cache: 'no-store' });
+          if(res.ok){
+            const data = await res.json();
+            if(Array.isArray(data)){ rows = data; break; }
+          }
+        }catch(_){}
+      }
+      if(!rows){
+        $('tbody').innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--bad)">Failed to fetch live proxy feed. Check network or run the 3-hour sync workflow.</td></tr>';
+        return;
+      }
+      allRows = rows;
+      const elite = rows.filter(r => r.anonymity === 'elite').length;
+      const resMob = rows.filter(r => r.ipType === 'Residential' || r.ipType === 'Mobile').length;
+      const latencies = rows.map(r => r.latencyMs).filter(n => typeof n === 'number');
+      const fastest = latencies.length ? Math.min(...latencies) + ' ms' : '—';
+      const ccs = Array.from(new Set(rows.map(r => r.countryCode).filter(Boolean))).sort();
+
+      $('k-total').textContent = String(rows.length);
+      $('k-elite').textContent = String(elite);
+      $('k-res').textContent = String(resMob);
+      $('k-fast').textContent = fastest;
+      $('k-countries').textContent = String(ccs.length);
+
+      const ccSel = $('f-cc');
+      const curCc = ccSel.value;
+      ccSel.innerHTML = '<option value="">All Countries</option>' + ccs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      ccSel.value = curCc;
+
+      try{
+        const idxRes = await fetch(ARCHIVE_IDX, { cache: 'no-store' });
+        if(idxRes.ok){
+          const idx = await idxRes.json();
+          $('meta-line').textContent = `Last 3-hour check: ${idx.updatedAt || 'unknown'} · Raw pulled: ${idx.rawPulled || '?'} · Unique live exits: ${idx.liveUniqueExits || rows.length}`;
+        }
+      }catch(_){
+        $('meta-line').textContent = `Loaded ${rows.length} verified unique exit IPs`;
+      }
+      applyFilters();
+    }
+
+    ['q','f-proto','f-anon','f-type','f-cc'].forEach(id => $(id).addEventListener('input', applyFilters));
+    $('btn-refresh').onclick = loadFeed;
+    $('btn-probe-wisp').onclick = runWispProbes;
+    $('btn-copy-txt').onclick = () => {
+      const txt = filteredRows.map(r => r.uri).join('\n');
+      navigator.clipboard && navigator.clipboard.writeText(txt);
+      toast(`Copied ${filteredRows.length} proxy URIs`);
+    };
+    $('btn-dl-json').onclick = () => {
+      const blob = new Blob([JSON.stringify(filteredRows, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'live-proxies.json';
+      a.click();
+    };
+
+    runWispProbes();
+    loadFeed();
+  })();
+  </script>
+</body>
+</html>

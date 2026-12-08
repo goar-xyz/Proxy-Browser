@@ -56,6 +56,8 @@ PB.register('Sync', {
     }else if(msg.kind === 'theme' && msg.payload){
       state.settings.theme = msg.payload;
       applyTheme();
+    }else if(msg.kind === 'activeProxy' && typeof msg.payload === 'string'){
+      if(typeof setActiveProxy === 'function') setActiveProxy(msg.payload);
     }else if(msg.kind === 'userscripts' && Array.isArray(msg.payload)){
       PB.UserScripts.list = msg.payload;
       PB.UserScripts.syncAllTabs();

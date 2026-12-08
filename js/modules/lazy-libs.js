@@ -18,6 +18,5 @@ PB.register('LazyLibs', {
     return p;
   },
   ensureJSZip(){ return this.loadScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', () => typeof window.JSZip !== 'undefined'); },
-  ensureHls(){ return this.loadScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js', () => typeof window.Hls !== 'undefined'); },
   ensureShaka(){ return this.loadScript('https://cdn.jsdelivr.net/npm/shaka-player@4.12.6/dist/shaka-player.compiled.js', () => typeof window.shaka !== 'undefined'); }
 });

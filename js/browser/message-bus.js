@@ -35,11 +35,32 @@ window.addEventListener('message',async(e)=>{
     if(d.body&&typeof FirefoxGeckoWasmEngine!=='undefined')FirefoxGeckoWasmEngine.captureFormAuthIfPresent(d.url,d.body);
     return;
   }
+  if(d.type==='flaw-opener-post'){
+    for(const t of state.tabs.values()){
+      if(t.iframe&&t.iframe.contentWindow===e.source&&t.openerTabId){
+        const openerTab=state.tabs.get(t.openerTabId);
+        if(openerTab&&openerTab.iframe&&openerTab.iframe.contentWindow){
+          try{ openerTab.iframe.contentWindow.postMessage({type:'flaw-from-popup',payload:d.payload,origin:t.url||''},'*'); }catch(_){}
+        }
+        break;
+      }
+    }
+  }
+  if(d.type==='flaw-close-self'){
+    for(const t of state.tabs.values()){
+      if(t.iframe&&t.iframe.contentWindow===e.source){
+        const openerId=t.openerTabId;
+        closeTab(t.id);
+        if(openerId&&state.tabs.has(openerId)) activateTab(openerId);
+        break;
+      }
+    }
+  }
   if(d.type==='nav'||d.type==='flaw-nav'){
     let navUrl=d.url;
     if(typeof DeepSearchEngine!=='undefined'&&DeepSearchEngine.unwrapRedirectUrl)navUrl=DeepSearchEngine.unwrapRedirectUrl(navUrl);
     if(d.method==='POST'&&d.body&&typeof FirefoxGeckoWasmEngine!=='undefined')FirefoxGeckoWasmEngine.captureFormAuthIfPresent(navUrl,d.body);
-    if(d.newTab)newTab(navUrl);
+    if(d.newTab)newTab(navUrl,{openerTabId:(()=>{for(const t of state.tabs.values()){if(t.iframe&&t.iframe.contentWindow===e.source)return t.id;}return null;})()});
     else{const tab=getActiveTab();if(tab)tab.navigate(navUrl,d.method||'GET',d.body||null,true,d.contentType||null);}
   }
   if(d.type==='download-link'){

@@ -509,8 +509,9 @@ function updateBookmarkStar(){
   DOM.bookmarkStarBtn.classList.toggle('active',!!isBm);
 }
 
-function newTab(url='about:blank'){
+function newTab(url='about:blank', opts={}){
   const tab=new Tab();
+  if(opts && opts.openerTabId) tab.openerTabId=opts.openerTabId;
   state.tabs.set(tab.id,tab);
   activateTab(tab.id);
   if(url&&url!=='about:blank')tab.navigate(url,'GET',null,true);

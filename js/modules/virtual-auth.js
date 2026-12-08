@@ -2,7 +2,7 @@
 
 /* ===================== MODULE: PB.VirtualAuth (Software WebAuthn / Passkey Virtual Authenticator via WebCrypto) ===================== */
 PB.register('VirtualAuth', {
-  enabled: store.get('s.virtualauth', true),
+  enabled: store.get('s.virtualauth', false),
   creds: store.get('pb.virtual_creds', {}),
 
   save(){

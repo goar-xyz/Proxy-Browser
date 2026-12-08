@@ -2581,6 +2581,62 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
 
 
 
+
+  /* Coherent Fingerprint + Virtual window.opener / window.close Bridge for OAuth Popups */
+  try{
+    const _fp = (window.top && window.top.PB && window.top.PB.Fingerprint) ? window.top.PB.Fingerprint.getActive() : null;
+    if(_fp){
+      try{ Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, get: () => _fp.cores || 8 }); }catch(_){}
+      try{ Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => _fp.mem || 8 }); }catch(_){}
+      try{ Object.defineProperty(navigator, 'platform', { configurable: true, get: () => _fp.platform || 'Win32' }); }catch(_){}
+      try{ if(_fp.vendor !== undefined) Object.defineProperty(navigator, 'vendor', { configurable: true, get: () => _fp.vendor }); }catch(_){}
+      try{
+        if(typeof WebGLRenderingContext !== 'undefined'){
+          const _origGetParam = WebGLRenderingContext.prototype.getParameter;
+          WebGLRenderingContext.prototype.getParameter = function(p){
+            if(p === 37445 && _fp.glV) return _fp.glV;
+            if(p === 37446 && _fp.glR) return _fp.glR;
+            return _origGetParam.call(this, p);
+          };
+        }
+      }catch(_){}
+      try{
+        const _origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+        HTMLCanvasElement.prototype.toDataURL = function(){
+          try{
+            const ctx = this.getContext('2d');
+            if(ctx && this.width > 4 && this.height > 4){
+              const d = ctx.getImageData(0, 0, 1, 1);
+              d.data[0] = (d.data[0] ^ ((_fp.seed || 1) & 1));
+              ctx.putImageData(d, 0, 0);
+            }
+          }catch(_){}
+          return _origToDataURL.apply(this, arguments);
+        };
+      }catch(_){}
+    }
+
+    if(!window.opener || window.opener === window.top){
+      const _vOpener = {
+        closed: false,
+        postMessage(msg){
+          try{ window.top.postMessage({ type: 'flaw-opener-post', payload: msg }, '*'); }catch(_){}
+        }
+      };
+      try{ Object.defineProperty(window, 'opener', { configurable: true, get: () => _vOpener }); }catch(_){}
+    }
+    window.close = function(){
+      try{ window.top.postMessage({ type: 'flaw-close-self' }, '*'); }catch(_){}
+    };
+    window.addEventListener('message', function(ev){
+      if(ev && ev.data && ev.data.type === 'flaw-from-popup'){
+        try{
+          window.dispatchEvent(new MessageEvent('message', { data: ev.data.payload, origin: ev.data.origin || ORIGIN }));
+        }catch(_){}
+      }
+    });
+  }catch(_){}
+
   /* Browser-Level Anti-Debugging & Anti-Probe Guard */
   try{
     if(window.console && typeof console.clear === 'function'){
@@ -2713,7 +2769,7 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
   try{
     // Graceful WebAuthn / Passkey handling so 3rd-party rpId falls back cleanly to password / TOTP / email verification
     if(typeof PublicKeyCredential !== 'undefined'){
-      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(Boolean(window.top && window.top.PB && window.top.PB.VirtualAuth && window.top.PB.VirtualAuth.enabled));
       if(typeof PublicKeyCredential.isConditionalMediationAvailable === 'function'){
         PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(true);
       }

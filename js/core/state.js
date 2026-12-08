@@ -8,7 +8,7 @@ const state = {
   incognito:false,zoom:100,
   proxyList:[],proxyMeta:new Map(),proxyResults:new Map(),proxiesTesting:false,
   proxyTestIdx:0,proxyTestTotal:0,
-  activeProxy:store.get('s.activeproxy', GEO_LOCATION_PROFILES[0].url),
+  activeProxy:(() => { const p = store.get('s.activeproxy', ''); return (p && !String(p).startsWith('loc:')) ? p : ''; })(),
   customProxies:store.get('s.customproxies', []),
   customLocation:store.get('s.customlocation', null),
   proxyTestingId:1,proxyTestingCallbacks:new Map(),

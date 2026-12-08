@@ -233,15 +233,7 @@ async function playInCinema(rawUrl){
       }
     }catch(_){}
   }
-  if(/\.m3u8(\?.*)?$/i.test(url)){ if(typeof Hls==='undefined'){ try{ await PB.LazyLibs.ensureHls(); }catch(_){} } }
-    if(/\.m3u8(\?.*)?$/i.test(url)&&typeof Hls!=='undefined'&&Hls.isSupported()){
-    const hls=new Hls();
-    state.hlsInstance=hls;
-    hls.loadSource(url);
-    hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
-    return;
-  }
+
   video.src=url;
   video.onerror=async()=>{
     try{
