@@ -10,19 +10,34 @@ async function loadProxyList(){
       const rows = await r.json();
       if(Array.isArray(rows) && rows.length){
         const typeScore = { residential: 0, mobile: 1, corporate: 2 };
-        const eliteOnly = rows
-          .filter(x => x && x.uri && x.anonymity === 'elite')
-          .sort((a, b) => (a.latencyMs || 9999) - (b.latencyMs || 9999) || (typeScore[(a.ipType||'').toLowerCase()] ?? 3) - (typeScore[(b.ipType||'').toLowerCase()] ?? 3));
-        const pool = eliteOnly.length ? eliteOnly : rows.filter(x => x && x.uri);
-        pool.slice(0, 120).forEach(x => {
-          urls.push(x.uri);
-          metaMap.set(x.uri, {
+        const getUri = (x) => {
+          if(!x) return '';
+          if(x.uri) return String(x.uri);
+          if(Array.isArray(x.uris) && x.uris.length){
+            const s5 = x.uris.find(u => /^socks5/i.test(u));
+            return s5 ? s5.replace(/^socks5:\/\//i, 'socks5h://') : String(x.uris[0]);
+          }
+          if(x.dsn) return (x.socks5 ? 'socks5h://' : 'http://') + String(x.dsn);
+          return '';
+        };
+        const scored = rows
+          .map(x => ({ x, uri: getUri(x) }))
+          .filter(item => Boolean(item.uri))
+          .sort((a, b) =>
+            (Number(b.x.score || 0) - Number(a.x.score || 0)) ||
+            ((typeScore[(a.x.ipType || '').toLowerCase()] ?? 3) - (typeScore[(b.x.ipType || '').toLowerCase()] ?? 3)) ||
+            ((a.x.latencyMs || 9999) - (b.x.latencyMs || 9999))
+          );
+        scored.slice(0, 120).forEach(({ x, uri }) => {
+          urls.push(uri);
+          metaMap.set(uri, {
             cc: (x.countryCode || 'XX').toUpperCase(),
             country: x.country || x.countryCode || 'Unknown',
             city: x.city || '',
             flag: (x.countryCode || 'un').toLowerCase(),
             ipType: x.ipType || '',
             latencyMs: x.latencyMs || null,
+            score: x.score || null,
             anonymity: x.anonymity || 'elite'
           });
         });
@@ -52,9 +67,15 @@ async function loadProxyList(){
   }
 
   if(urls.length){
-    state.proxyList = urls;
-    metaMap.forEach((m, u) => state.proxyMeta.set(u, m));
-    if(!state.activeProxy || String(state.activeProxy).startsWith('loc:')){
+    const existingLoc = (state.proxyList || []).filter(u => String(u).startsWith('loc:'));
+    state.proxyList = urls.concat(existingLoc);
+    metaMap.forEach((m, u) => {
+      state.proxyMeta.set(u, m);
+      if(typeof state.proxyResults !== 'undefined'){
+        state.proxyResults.set(u, { ok: true, ping: m.latencyMs || 150 });
+      }
+    });
+    if(!state.activeProxy || String(state.activeProxy).startsWith('loc:') || !state.proxyList.includes(state.activeProxy)){
       state.activeProxy = urls[0];
       store.set('s.activeproxy', urls[0]);
     }
