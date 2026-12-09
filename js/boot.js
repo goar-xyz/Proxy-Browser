@@ -43,6 +43,7 @@ async function init(){
   renderShortcuts();
   renderBookmarksBar();
   updateDownloadsBadge();
+  if(typeof loadProxyList === "function") loadProxyList().catch(()=>{});
   updateProxyDropdown();
   DOM.bottombar.classList.toggle('hide',!state.settings.bottomNav);
 

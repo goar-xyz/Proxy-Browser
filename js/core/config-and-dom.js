@@ -59,19 +59,16 @@
 
   // Clean schema migration v17: purge poisoned localStorage & old IndexedDB SQLite dump
   try{
-    if(localStorage.getItem('__pb_schema_v25') !== '1'){
+    if(localStorage.getItem('__pb_schema_v26') !== '1'){
       ['s.native','s.search','proxies.cache','proxies.at','proxies.meta','proxies.results','tabs','tabsActiveIdx'].forEach(k => localStorage.removeItem(k));
       const ap = localStorage.getItem('s.activeproxy') || '';
       if(ap.startsWith('loc:')) localStorage.removeItem('s.activeproxy');
       localStorage.setItem('s.eruda', 'false');
-      localStorage.setItem('__pb_schema_v25', '1');
+      localStorage.setItem('__pb_schema_v26', '1');
       try{ indexedDB.deleteDatabase('__proxy_browser_wasm_db'); }catch(_){}
     }
   }catch(_){}
 })();
-
-const PROXY_AUTH_USER = "DMTgCikMA90m";
-const PROXY_AUTH_PASS = "KUOBF38PX";
 
 const GEO_LOCATION_PROFILES = [
   { cc: "AU", country: "Australia", flag: "au", city: "Melbourne", tz: "Australia/Melbourne", lat: -37.8136, lon: 144.9631, locale: "en-AU" },
@@ -112,7 +109,7 @@ const ENGINE = {
   libcurlMjs: "https://cdn.jsdelivr.net/npm/libcurl.js@0.7/libcurl_full.mjs",
   epoxyMjs: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.27/dist/index.mjs",
   erudaCdn: "https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.js",
-  proxyListUrl: atob('aHR0cHM6Ly90aG9yZGF0YS5naXRodWIuaW8vYXdlc29tZS1mcmVlLXByb3h5LWxpc3QvZGF0YS9saW5rcy9odHRwLnR4dA=='),
+  proxyListUrl: atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='),
   proxyTestUrl: "http://example.com/",
   proxyTestTimeout: 4000,
   proxyBatchSize: 6,

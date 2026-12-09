@@ -160,7 +160,7 @@ function getEffectiveGeoMeta(){
 }
 
 async function startProxyTest(){
-  seedBuiltinSocks5Proxies();
+  await loadProxyList();
   updateProxyDropdown();
 }
 
@@ -307,10 +307,11 @@ function buildProxyOptionsList(container,onClose){
       }
     });
   }
-  if(ENGINE.socks5Nodes&&ENGINE.socks5Nodes.length){
-    ENGINE.socks5Nodes.forEach(n=>{
-      const meta=state.proxyMeta.get(n.url)||n;
-      nodes.push({url:n.url,...meta});
+  if(Array.isArray(state.proxyList)&&state.proxyList.length){
+    state.proxyList.forEach(u=>{
+      if(nodes.some(n=>n.url===u)) return;
+      const meta=getProxyDisplayMeta(u);
+      nodes.push({url:u,...meta});
     });
   }
 
@@ -318,8 +319,13 @@ function buildProxyOptionsList(container,onClose){
     const isAct = p.isCustomMap ? true : (!(state.customLocation && state.customLocation.enabled) && current===p.url);
     const opt=document.createElement('div');
     opt.className='proxy-option'+(isAct?' active':'');
+    const subParts = [];
+    if(p.ipType) subParts.push(p.ipType);
+    if(p.latencyMs) subParts.push(p.latencyMs + 'ms');
+    if(p.score) subParts.push('★' + p.score);
+    const subText = subParts.length ? subParts.join(' · ') : (p.tz || p.cc || '');
     opt.innerHTML=`<div class="flag" style='background-image:${getFlagCssUrl(p.cc||p.flag)}'></div>
-      <div class="meta"><div class="country">${escapeHtml(p.country)} · ${escapeHtml(p.city)}</div><div class="city">${escapeHtml(p.tz || p.cc)}</div></div>
+      <div class="meta"><div class="country">${escapeHtml(p.country)}${p.city ? ' · ' + escapeHtml(p.city) : ''}</div><div class="city">${escapeHtml(subText)}</div></div>
       ${isAct?'<div class="check">'+svg('check')+'</div>':''}`;
     opt.onclick=()=>{
       if(!p.isCustomMap) setActiveProxy(p.url);
@@ -360,7 +366,7 @@ function selectFastestProxyNode(){}
 function setActiveProxy(url){
   state.customLocation=null;
   store.del('s.customlocation');
-  state.activeProxy=url||ENGINE.socks5Nodes[0].url;
+  state.activeProxy=url||(state.proxyList&&state.proxyList[0])||'';
   store.set('s.activeproxy',state.activeProxy);
   updateProxyDropdown();
   const tab=getActiveTab();
