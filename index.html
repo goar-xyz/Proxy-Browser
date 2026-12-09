@@ -1148,6 +1148,7 @@
   }
   function init(options){
     if(!options)options={};
+    try{ if(!options.force && localStorage.getItem('pb.secure_kb') !== '1') return; }catch(_){ return; }
     Object.keys(DEFAULTS).forEach(function(k){if(options[k]!==undefined)opts[k]=options[k];});
     if(!document.documentElement)return;
     var selector=opts.selector||DEFAULTS.selector;

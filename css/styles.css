@@ -611,3 +611,17 @@ body.wv-fullscreen #bottombar{display:none !important;}
 
 #brand-pill img,#home-brand-logo{width:24px;height:24px;border-radius:6px;box-shadow:0 0 0 1px rgba(138,180,248,.45)}
 #home-brand-logo{width:64px;height:64px;border-radius:16px}
+
+/* Mobile Native Keyboard, iOS Zoom Prevention & Ergonomic Touch Targets */
+html,body{overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent;}
+@media (max-width: 680px){
+  input,textarea,select{font-size:16px !important;}
+  #url{font-size:16px !important;}
+  #home-input{font-size:16px !important;}
+  #topbar{padding:6px 8px;gap:6px;}
+  #urlbar-wrap{height:42px;padding:0 8px 0 10px;}
+  #reload-btn,#toolbar-proxy-btn,#menu-btn,#tab-count-btn{min-width:40px;min-height:40px;touch-action:manipulation;}
+  #bottombar{height:calc(56px + var(--safe-b));padding-bottom:var(--safe-b);}
+  #bottombar button{min-width:44px;min-height:44px;touch-action:manipulation;}
+  .shortcut-icon{width:48px;height:48px;}
+}

@@ -15,12 +15,30 @@ function generateSessionUuid(){
 const HarTrafficRecorder = window.HarTrafficRecorder = {
   entries: [],
   pages: [],
-  maxEntries: 500,
+  maxEntries: 2000,
 
   headersToArray(hdrs){
     if(!hdrs) return [];
     if(Array.isArray(hdrs)) return hdrs.map(p => ({ name: String(p[0] || ''), value: String(p[1] || '') }));
     return Object.keys(hdrs).map(k => ({ name: String(k), value: String(hdrs[k] ?? '') }));
+  },
+
+  parseCookiesFromHeaders(hdrs, isResponse){
+    const out = [];
+    for(const h of hdrs){
+      const k = String(h.name || '').toLowerCase();
+      if(!isResponse && k === 'cookie'){
+        String(h.value || '').split(';').forEach(pair => {
+          const idx = pair.indexOf('=');
+          if(idx > 0) out.push({ name: pair.slice(0, idx).trim(), value: pair.slice(idx + 1).trim() });
+        });
+      }else if(isResponse && k === 'set-cookie'){
+        const first = String(h.value || '').split(';')[0] || '';
+        const idx = first.indexOf('=');
+        if(idx > 0) out.push({ name: first.slice(0, idx).trim(), value: first.slice(idx + 1).trim() });
+      }
+    }
+    return out;
   },
 
   parseQueryString(urlStr){
@@ -55,7 +73,7 @@ const HarTrafficRecorder = window.HarTrafficRecorder = {
           method,
           url,
           httpVersion: 'HTTP/2.0',
-          cookies: [],
+          cookies: this.parseCookiesFromHeaders(reqHeaders, false),
           headers: reqHeaders,
           queryString: this.parseQueryString(url),
           postData: reqBodyText ? { mimeType: 'application/x-www-form-urlencoded', text: reqBodyText } : undefined,
@@ -66,12 +84,13 @@ const HarTrafficRecorder = window.HarTrafficRecorder = {
           status,
           statusText,
           httpVersion: 'HTTP/2.0',
-          cookies: [],
+          cookies: this.parseCookiesFromHeaders(resHeaders, true),
           headers: resHeaders,
           content: {
             size: resBodyText.length,
             mimeType,
-            text: resBodyText.slice(0, 250000)
+            text: resBodyText.slice(0, 1000000),
+            ...(info.base64 ? { encoding: "base64" } : {})
           },
           redirectURL: '',
           headersSize: -1,
@@ -337,3 +356,14 @@ const SessionHarVault = window.SessionHarVault = {
     });
   }
 };
+
+try{
+  if(typeof BroadcastChannel !== 'undefined'){
+    const _pbHarBc = new BroadcastChannel('pb-har');
+    _pbHarBc.onmessage = (ev) => {
+      if(ev && ev.data && ev.data.url && window.HarTrafficRecorder){
+        HarTrafficRecorder.recordEntry(ev.data);
+      }
+    };
+  }
+}catch(_){}

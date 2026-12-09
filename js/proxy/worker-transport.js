@@ -1260,6 +1260,7 @@ function _workerFetchFallback(url,opts={}){
             statusText: res.statusText || (res.error ? 'Error' : 'OK'),
             resHeaders: res.headers || {},
             resBody: res.body || '',
+            base64: Boolean(res.base64),
             mimeType: res.ctype || (res.headers && res.headers['content-type']) || 'text/plain'
           });
         }
