@@ -20,15 +20,23 @@ async function loadProxyList(){
           if(x.dsn) return (x.socks5 ? 'socks5h://' : 'http://') + String(x.dsn);
           return '';
         };
-        const scored = rows
+        const allValid = rows
           .map(x => ({ x, uri: getUri(x) }))
-          .filter(item => Boolean(item.uri))
+          .filter(item => Boolean(item.uri));
+        const topTier = allValid.filter(({ x }) => {
+          const t = (x.ipType || '').toLowerCase();
+          const isResOrMob = (t === 'residential' || t === 'mobile');
+          const sc = Number(x.score || 0);
+          const lat = Number(x.latencyMs || 9999);
+          return isResOrMob && sc >= 3.0 && lat <= 3000;
+        });
+        const rankedPool = (topTier.length >= 5 ? topTier : allValid.filter(({ x }) => Number(x.latencyMs || 9999) <= 3500))
           .sort((a, b) =>
             (Number(b.x.score || 0) - Number(a.x.score || 0)) ||
             ((typeScore[(a.x.ipType || '').toLowerCase()] ?? 3) - (typeScore[(b.x.ipType || '').toLowerCase()] ?? 3)) ||
             ((a.x.latencyMs || 9999) - (b.x.latencyMs || 9999))
           );
-        scored.slice(0, 120).forEach(({ x, uri }) => {
+        rankedPool.slice(0, 30).forEach(({ x, uri }) => {
           urls.push(uri);
           metaMap.set(uri, {
             cc: (x.countryCode || 'XX').toUpperCase(),
