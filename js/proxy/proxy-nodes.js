@@ -5,7 +5,8 @@ async function loadProxyList(){
   const urls = [];
   const metaMap = new Map();
   try{
-    const r = await fetch(atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='), { cache: 'no-store' });
+    let r = await fetch('https://cdn.jsdelivr.net/gh/goar-xyz/Proxy@main/data/live/live.json', { cache: 'no-store' }).catch(() => null);
+    if(!r || !r.ok) r = await fetch(atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='), { cache: 'no-store' }).catch(() => null);
     if(r.ok){
       const rows = await r.json();
       if(Array.isArray(rows) && rows.length){
@@ -115,7 +116,7 @@ function getProxyDisplayMeta(proxyUrl){
   if(state.customLocation && state.customLocation.enabled && (!proxyUrl || proxyUrl === state.activeProxy)){
     return state.customLocation;
   }
-  if(!proxyUrl)return {cc:'AU',country:'Australia',flag:'au',city:'Melbourne',tz:'Australia/Melbourne',lat:-37.8136,lon:144.9631,locale:'en-AU',builtin:true};
+  if(!proxyUrl)return {cc:'XX',country:'Loading Proxies',flag:'un',city:'Selecting Top-Tier',tz:'UTC',lat:0,lon:0,locale:'en-US',builtin:false};
   if(state.proxyMeta.has(proxyUrl))return state.proxyMeta.get(proxyUrl);
   const host=proxyUrl.replace(/^[a-z0-9]+:\/\/(?:[^@]+@)?/i,'');
   const res=resolveCountryForHost(host);

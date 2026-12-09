@@ -59,12 +59,15 @@
 
   // Clean schema migration v17: purge poisoned localStorage & old IndexedDB SQLite dump
   try{
-    if(localStorage.getItem('__pb_schema_v26') !== '1'){
+    if(localStorage.getItem('__pb_schema_v27') !== '1'){
       ['s.native','s.search','proxies.cache','proxies.at','proxies.meta','proxies.results','tabs','tabsActiveIdx'].forEach(k => localStorage.removeItem(k));
-      const ap = localStorage.getItem('s.activeproxy') || '';
-      if(ap.startsWith('loc:')) localStorage.removeItem('s.activeproxy');
+      localStorage.removeItem('s.activeproxy');
+      try{
+        const cp = JSON.parse(localStorage.getItem('s.customproxies') || '[]');
+        if(Array.isArray(cp)) localStorage.setItem('s.customproxies', JSON.stringify(cp.filter(x => x && x.url && !String(x.url).includes('ipvanish') && !String(x.url).startsWith('loc:'))));
+      }catch(_){}
       localStorage.setItem('s.eruda', 'false');
-      localStorage.setItem('__pb_schema_v26', '1');
+      localStorage.setItem('__pb_schema_v27', '1');
       try{ indexedDB.deleteDatabase('__proxy_browser_wasm_db'); }catch(_){}
     }
   }catch(_){}

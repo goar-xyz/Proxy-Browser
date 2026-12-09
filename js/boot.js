@@ -1,6 +1,8 @@
 "use strict";
 
 async function init(){
+  try{ if(navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(()=>{}); }catch(_){}
+
 
   (function autoFullscreen(){
     try{
