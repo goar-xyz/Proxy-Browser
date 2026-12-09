@@ -1195,8 +1195,7 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
         Object.defineProperty(window.screen, 'availHeight', { get: markNative(function(){ return _sh - 40; }, 'get availHeight'), configurable: true });
         Object.defineProperty(window.screen, 'colorDepth', { get: markNative(function(){ return 24; }, 'get colorDepth'), configurable: true });
         Object.defineProperty(window.screen, 'pixelDepth', { get: markNative(function(){ return 24; }, 'get pixelDepth'), configurable: true });
-        Object.defineProperty(window, 'innerWidth', { get: markNative(function(){ return _sw; }, 'get innerWidth'), configurable: true });
-        Object.defineProperty(window, 'innerHeight', { get: markNative(function(){ return _sh - 40; }, 'get innerHeight'), configurable: true });
+        /* Keep real window.innerWidth / innerHeight so mobile and desktop viewports stay responsive */
         Object.defineProperty(window, 'outerWidth', { get: markNative(function(){ return _sw; }, 'get outerWidth'), configurable: true });
         Object.defineProperty(window, 'outerHeight', { get: markNative(function(){ return _sh; }, 'get outerHeight'), configurable: true });
       }

@@ -1,6 +1,18 @@
 "use strict";
 
 async function init(){
+
+  if(window.visualViewport){
+    const syncVv = () => {
+      const vv = window.visualViewport;
+      const isKbOpen = (window.innerHeight - vv.height) > 140;
+      document.body.style.height = vv.height + 'px';
+      const bb = document.getElementById('bottombar');
+      if(bb) bb.style.display = isKbOpen ? 'none' : '';
+    };
+    window.visualViewport.addEventListener('resize', syncVv);
+  }
+
   FreshSessionCacheEngine.runOnFreshSessionBoot();
   seedBuiltinSocks5Proxies();
   applyTheme();

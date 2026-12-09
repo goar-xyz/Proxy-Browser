@@ -2,7 +2,7 @@
 
 /* ===================== MULTI-WORKER POOL ENGINE (PARALLEL SUBRESOURCE, CRYPTO/POW & WEB API WORKERS) ===================== */
 const WorkerPoolEngine = window.WorkerPoolEngine = {
-  poolSize: Math.min(4, Math.max(2, Number(navigator.hardwareConcurrency) ? Math.floor(navigator.hardwareConcurrency / 2) : 3)),
+  poolSize: ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || Math.min(window.innerWidth || 9999, window.screen?.width || 9999) <= 680) ? 1 : Math.min(3, Math.max(2, Number(navigator.hardwareConcurrency) ? Math.floor(navigator.hardwareConcurrency / 2) : 2)),
   netWorkers: [],
   inFlightCounts: [],
   reqWorkerMap: new Map(),
@@ -54,7 +54,7 @@ const WorkerPoolEngine = window.WorkerPoolEngine = {
           wisps: wispList,
           probes: [],
           skipProbe: true,
-          noSsl: true,
+          noSsl: Boolean(state.settings && state.settings.noSsl),
           cookies: state.cookieJar
         });
         this.netWorkers.push(w);

@@ -143,6 +143,47 @@ const HarTrafficRecorder = window.HarTrafficRecorder = {
   }
 };
 
+
+const _HarIdb = {
+  _db: null,
+  open(){
+    if(this._db) return Promise.resolve(this._db);
+    return new Promise((resolve, reject) => {
+      try{
+        const req = indexedDB.open('pb_har_vault_db', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if(!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'sessionUuid' });
+        };
+        req.onsuccess = () => { this._db = req.result; resolve(this._db); };
+        req.onerror = () => reject(req.error);
+      }catch(e){ reject(e); }
+    });
+  },
+  async put(bundle){
+    try{
+      const db = await this.open();
+      return await new Promise((res) => {
+        const tx = db.transaction('sessions', 'readwrite');
+        tx.objectStore('sessions').put(bundle);
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+      });
+    }catch(_){ return false; }
+  },
+  async get(uuid){
+    try{
+      const db = await this.open();
+      return await new Promise((res) => {
+        const tx = db.transaction('sessions', 'readonly');
+        const r = tx.objectStore('sessions').get(uuid);
+        r.onsuccess = () => res(r.result || null);
+        r.onerror = () => res(null);
+      });
+    }catch(_){ return null; }
+  }
+};
+
 const SessionHarVault = window.SessionHarVault = {
   sessionUuid: '',
   createdAt: '',
@@ -217,8 +258,17 @@ const SessionHarVault = window.SessionHarVault = {
     try{
       if(!this.sessionUuid) this.sessionUuid = generateSessionUuid();
       const bundle = this.buildCurrentSessionBundle();
+      _HarIdb.put(bundle);
+      const slim = {
+        sessionUuid: bundle.sessionUuid,
+        createdAt: bundle.createdAt,
+        updatedAt: bundle.updatedAt,
+        entryCount: bundle.entryCount,
+        tabCount: bundle.tabCount,
+        cookieCount: bundle.cookieCount
+      };
       let list = this.getAllSessions().filter(s => s && s.sessionUuid !== this.sessionUuid);
-      list.unshift(bundle);
+      list.unshift(slim);
       if(list.length > 8) list = list.slice(0, 8);
       store.set(this.storageKey, list);
       this.updateStatusBadge(bundle);
@@ -231,7 +281,7 @@ const SessionHarVault = window.SessionHarVault = {
     this.saveTimer = setTimeout(() => {
       this.saveCurrentSession();
       this.renderSessionsList();
-    }, 350);
+    }, 1500);
   },
 
   updateStatusBadge(bundle){
@@ -241,19 +291,23 @@ const SessionHarVault = window.SessionHarVault = {
     el.textContent = `Session UUID: ${this.sessionUuid} · ${b.log.entries.length} HAR entries · Auto-saved`;
   },
 
-  downloadSessionHar(targetUuid){
+  async downloadSessionHar(targetUuid){
     const uuid = targetUuid || this.sessionUuid;
     let bundle = null;
     if(!targetUuid || targetUuid === this.sessionUuid){
       bundle = this.saveCurrentSession();
     }else{
-      bundle = this.getAllSessions().find(s => s && s.sessionUuid === uuid) || this.saveCurrentSession();
+      bundle = await _HarIdb.get(uuid);
+      if(!bundle || !bundle.log){
+        const meta = this.getAllSessions().find(s => s && s.sessionUuid === uuid);
+        bundle = (meta && meta.log) ? meta : this.saveCurrentSession();
+      }
     }
     if(!bundle) return false;
     const filename = `session_${bundle.sessionUuid}.har`;
     const jsonStr = JSON.stringify(bundle, null, 2);
     downloadFile(filename, jsonStr, 'application/har+json');
-    return { filename, sessionUuid: bundle.sessionUuid, entryCount: bundle.log.entries.length };
+    return { filename, sessionUuid: bundle.sessionUuid, entryCount: (bundle.log && bundle.log.entries) ? bundle.log.entries.length : 0 };
   },
 
   loadSessionBundle(rawObj){

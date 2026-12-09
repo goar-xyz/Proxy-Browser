@@ -1,10 +1,10 @@
 // Proxy Browser Service Worker
 // Routes /scramjet/* traffic through Scramjet 2.1.0 (@mercuryworkshop/scramjet-controller@0.1.0)
-// and provides network-first app-shell caching + full HAR 1.2 telemetry.
+// and provides fresh network-first app-shell caching + full HAR 1.2 telemetry.
 
 importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet-controller@0.1.0/dist/controller.sw.js");
 
-const APP_CACHE = "pb-app-shell-v4";
+const APP_CACHE = "pb-app-shell-v5";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -12,15 +12,16 @@ const PRECACHE_ASSETS = [
   "./css/styles.css"
 ];
 const HAR_BC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pb-har") : null;
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
 function _emitSwHar(req, res, startedAt) {
-  if (!HAR_BC || !res) return;
+  if (!HAR_BC || !res) return Promise.resolve();
   try {
-    const clone = res.clone();
+    const status = res.status || 200;
     const reqHeaders = {};
     try { req.headers.forEach((v, k) => { reqHeaders[k] = v; }); } catch (_) {}
     const resHeaders = {};
-    try { clone.headers.forEach((v, k) => { resHeaders[k] = v; }); } catch (_) {}
+    try { res.headers.forEach((v, k) => { resHeaders[k] = v; }); } catch (_) {}
     const mimeType = (resHeaders["content-type"] || "application/octet-stream").split(";")[0].trim();
     const isText = /^(text\/|application\/(json|javascript|x-javascript|xml|xhtml\+xml|x-www-form-urlencoded)|.*\+json|.*\+xml)/i.test(mimeType);
 
@@ -33,7 +34,7 @@ function _emitSwHar(req, res, startedAt) {
       return req.url;
     })();
 
-    const finish = (bodyStr, isB64) => {
+    const post = (bodyStr, isB64) => {
       try {
         HAR_BC.postMessage({
           startedDateTime: new Date(startedAt).toISOString(),
@@ -41,8 +42,8 @@ function _emitSwHar(req, res, startedAt) {
           url: targetUrl,
           method: req.method || "GET",
           reqHeaders,
-          status: clone.status || 200,
-          statusText: clone.statusText || "OK",
+          status,
+          statusText: res.statusText || "OK",
           resHeaders,
           resBody: bodyStr,
           base64: isB64,
@@ -51,20 +52,27 @@ function _emitSwHar(req, res, startedAt) {
       } catch (_) {}
     };
 
-    if (isText) {
-      clone.text().then((t) => finish(t.slice(0, 1000000), false)).catch(() => finish("", false));
-    } else {
-      clone.arrayBuffer().then((buf) => {
-        if (buf.byteLength > 1000000) return finish("", false);
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i += 8192) {
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-        }
-        finish(btoa(bin), true);
-      }).catch(() => finish("", false));
+    if (NULL_BODY_STATUSES.has(status) || !res.body) {
+      post("", false);
+      return Promise.resolve();
     }
-  } catch (_) {}
+
+    const clone = res.clone();
+    if (isText) {
+      return clone.text().then((t) => post(t.slice(0, 1000000), false)).catch(() => post("", false));
+    }
+    return clone.arrayBuffer().then((buf) => {
+      if (buf.byteLength > 1000000) return post("", false);
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      }
+      post(btoa(bin), true);
+    }).catch(() => post("", false));
+  } catch (_) {
+    return Promise.resolve();
+  }
 }
 
 self.addEventListener("install", (event) => {
@@ -89,7 +97,9 @@ self.addEventListener("fetch", (event) => {
     const startedAt = Date.now();
     event.respondWith(
       Promise.resolve(self.$scramjetController.route(event)).then((res) => {
-        _emitSwHar(event.request, res, startedAt);
+        if (!res) return res;
+        event.waitUntil(_emitSwHar(event.request, res, startedAt));
+        if (NULL_BODY_STATUSES.has(res.status)) return res;
         try {
           const h = new Headers(res.headers);
           h.set("Referrer-Policy", "no-referrer");
@@ -101,14 +111,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Network-first with cache fallback for same-origin GET app assets
+  // 2. Fresh network-first with cache fallback for same-origin GET app assets (prevents mobile stale shell vs fresh JS mismatch)
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-store" })
       .then((res) => {
         if (res && res.ok && res.type === "basic") {
           const copy = res.clone();
