@@ -5,7 +5,6 @@ window.addEventListener('message',async(e)=>{
   const d=e.data;
   if(!d||typeof d!=='object')return;
   if(d.type==='iframe-kb-open'){
-    if(window.SecureKeyboard) window.SecureKeyboard.hide();
     return;
   }
   if(d.type==='apk-intent'&&d.url){
@@ -470,14 +469,12 @@ DOM.url.addEventListener('keydown',(e)=>{
     DOM.omniboxSuggest.classList.remove('on');
     const tab=getActiveTab();if(tab)tab.navigate(DOM.url.value);
     DOM.url.blur();
-    if(window.SecureKeyboard)window.SecureKeyboard.hide();
   }
 });
 DOM.homeInput.addEventListener('keydown',(e)=>{
   if(e.key==='Enter'){
     const tab=getActiveTab();if(tab)tab.navigate(DOM.homeInput.value);
     DOM.homeInput.blur();
-    if(window.SecureKeyboard)window.SecureKeyboard.hide();
   }
 });
 

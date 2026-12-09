@@ -408,7 +408,6 @@ function createWorker(){
       const hasValidProxy=Boolean(
         normProxy &&
         /^(https?|socks5h?|socks4a?):\/\//i.test(normProxy) &&
-        !normProxy.includes('ipvanish.com') &&
         !/^socks5h?:\/\/(?:198\.8\.|64\.44\.|209\.107\.|69\.16\.)/i.test(normProxy)
       );
 
@@ -1308,21 +1307,9 @@ function seedBuiltinSocks5Proxies(){
       }
     });
   }
-  if(ENGINE.socks5Nodes&&ENGINE.socks5Nodes.length){
-    ENGINE.socks5Nodes.forEach(n=>{
-      const meta={
-        cc:n.cc,country:n.country,flag:n.flag,city:n.city,
-        tz:n.tz||'UTC',lat:n.lat||0,lon:n.lon||0,locale:n.locale||'en-US',
-        builtin:true
-      };
-      state.proxyMeta.set(n.url,meta);
-      state.proxyResults.set(n.url,{ok:true,ping:18});
-      if(!state.proxyList.includes(n.url))state.proxyList.push(n.url);
-    });
-  }
-  if(!state.activeProxy || String(state.activeProxy).includes('ipvanish.com')){
-    state.activeProxy = ENGINE.socks5Nodes[0].url;
-    store.set('s.activeproxy', state.activeProxy);
+  if(state.activeProxy && String(state.activeProxy).startsWith('loc:')){
+    state.activeProxy = '';
+    store.set('s.activeproxy', '');
   }
 }
 

@@ -142,11 +142,11 @@ PB.register('ScramjetSW', {
     const el = document.getElementById('sw-engine-status-sub');
     if(!el) return;
     if(this.ready){
-      el.textContent = `Active: Scramjet ${this.version} SW + proxy-transports (${this.transportName})`;
+      el.textContent = `Fast Proxy Engine Active`;
     }else if(this.lastError){
-      el.textContent = `Fallback Wisp Worker mode (Scramjet 2.1 note: ${this.lastError})`;
+      el.textContent = `Standard Proxy Engine Active`;
     }else{
-      el.textContent = 'Standalone Wisp Worker mode (deploy index.html + sw.js on GitHub Pages for Scramjet 2.1.0 Service Worker)';
+      el.textContent = 'Standard Proxy Engine Active';
     }
   }
 });

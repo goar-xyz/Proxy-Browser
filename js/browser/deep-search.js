@@ -390,7 +390,6 @@ const DeepSearchEngine = {
   handleInputSubmit(raw){
     const val = String(raw || '').trim();
     if(!val) return;
-    if(window.SecureKeyboard) window.SecureKeyboard.hide();
     if(this.isDirectUrl(val)){
       const tab = getActiveTab();
       if(tab) tab.navigate(val);

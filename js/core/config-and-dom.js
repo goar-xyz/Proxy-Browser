@@ -62,7 +62,7 @@
     if(localStorage.getItem('__pb_schema_v25') !== '1'){
       ['s.native','s.search','proxies.cache','proxies.at','proxies.meta','proxies.results','tabs','tabsActiveIdx'].forEach(k => localStorage.removeItem(k));
       const ap = localStorage.getItem('s.activeproxy') || '';
-      if(ap.includes('ipvanish.com') || ap.includes('http://')) localStorage.removeItem('s.activeproxy');
+      if(ap.startsWith('loc:')) localStorage.removeItem('s.activeproxy');
       localStorage.setItem('s.eruda', 'false');
       localStorage.setItem('__pb_schema_v25', '1');
       try{ indexedDB.deleteDatabase('__proxy_browser_wasm_db'); }catch(_){}
@@ -284,7 +284,6 @@ function showDialog({title='Input',message='',fields=[],confirmText='Confirm',ca
       inp.setAttribute('data-secure-kb',f.kb||'text');
       DOM.dialogInputs.appendChild(inp);
       inputs.push(inp);
-      if(window.SecureKeyboard)window.SecureKeyboard.attach(inp);
     });
     DOM.dialogInputs.style.display=fields.length?'flex':'none';
     DOM.dialogOk.textContent=confirmText;

@@ -44,7 +44,6 @@ class Tab{
     return resolveEffectiveUserAgent();
   }
   async navigate(rawUrl,method='GET',body=null,push=true,contentType=null){
-    if(window.SecureKeyboard && window.SecureKeyboard.isOpen()) window.SecureKeyboard.hide();
     let cleanedRaw=String(rawUrl||'').trim().replace(/&amp;/gi,'&');
     if(isSandboxContainerUrl(cleanedRaw)){
       const recovered=recoverUrlFromSandboxLeak(cleanedRaw,this.url);

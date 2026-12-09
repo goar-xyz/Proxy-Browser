@@ -2,6 +2,30 @@
 
 async function init(){
 
+  (function autoFullscreen(){
+    try{
+      const isStandalone = (window.matchMedia && (window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches)) || window.navigator.standalone;
+      if(isStandalone) return;
+      const tryFs = () => {
+        if(document.fullscreenElement) return;
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if(typeof req === 'function'){
+          Promise.resolve(req.call(el, { navigationUI: 'hide' })).catch(()=>{});
+        }
+      };
+      tryFs();
+      const onFirstGesture = () => {
+        tryFs();
+        window.removeEventListener('pointerdown', onFirstGesture, true);
+        window.removeEventListener('keydown', onFirstGesture, true);
+      };
+      window.addEventListener('pointerdown', onFirstGesture, true);
+      window.addEventListener('keydown', onFirstGesture, true);
+    }catch(_){}
+  })();
+
+
   if(window.visualViewport){
     const syncVv = () => {
       const vv = window.visualViewport;
@@ -22,54 +46,10 @@ async function init(){
   updateProxyDropdown();
   DOM.bottombar.classList.toggle('hide',!state.settings.bottomNav);
 
-  function toggleVirtualKeyboard(e){
-    if(e){ e.preventDefault(); e.stopPropagation(); }
-    const tab = getActiveTab();
-    if(DOM.viewport.classList.contains('on') && tab && tab.iframe && tab.iframe.contentWindow){
-      try{
-        const iWin = tab.iframe.contentWindow;
-        const iDoc = tab.iframe.contentDocument;
-        if(iWin.SecureKeyboard && iWin.SecureKeyboard.isOpen()){
-          iWin.SecureKeyboard.hide();
-          return;
-        }
-        const activeInFrame = iDoc && iDoc.activeElement && /^(INPUT|TEXTAREA)$/.test(iDoc.activeElement.tagName) ? iDoc.activeElement : null;
-        if(activeInFrame && iWin.SecureKeyboard){
-          iWin.SecureKeyboard.show(activeInFrame);
-          return;
-        }
-      }catch(_){}
-    }
-    if(window.SecureKeyboard){
-      if(window.SecureKeyboard.isOpen()){
-        window.SecureKeyboard.hide();
-      }else{
-        const el = (DOM.home.classList.contains('on') ? DOM.homeInput : DOM.url) || DOM.url;
-        if(el){
-          el.focus();
-          window.SecureKeyboard.show(el);
-        }
-      }
-    }
-  }
   const topKbBtn = document.getElementById('top-kb-btn');
-  if(topKbBtn) topKbBtn.onclick = toggleVirtualKeyboard;
+  if(topKbBtn) topKbBtn.style.display = 'none';
   const navKbBtn = document.getElementById('nav-kb-btn');
-  if(navKbBtn) navKbBtn.onclick = toggleVirtualKeyboard;
-
-  if(window.SecureKeyboard){
-    window.SecureKeyboard.init({
-      accent:'#1a73e8',
-      reserveSpace:false,
-      onEnter:(el)=>{
-        if(el===DOM.url){DOM.omniboxSuggest.classList.remove('on');const tab=getActiveTab();if(tab)tab.navigate(DOM.url.value);return false;}
-        if(el===DOM.homeInput){DeepSearchEngine.handleInputSubmit(DOM.homeInput.value);return false;}
-        if(el===DOM.findInput){postFindToFrame(DOM.findInput.value,'next');return false;}
-        if(el===$('#loc-search-input')){LocationStudio.searchPlace(el.value);return false;}
-        return true;
-      }
-    });
-  }
+  if(navKbBtn) navKbBtn.style.display = 'none';
 
   LocationStudio.updateStatusText();
   (function hydrateDedupedLogo(){

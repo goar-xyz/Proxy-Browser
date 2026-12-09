@@ -1,16 +1,17 @@
-// Proxy Browser Service Worker
-// Routes /scramjet/* traffic through Scramjet 2.1.0 (@mercuryworkshop/scramjet-controller@0.1.0)
-// and provides fresh network-first app-shell caching + full HAR 1.2 telemetry.
-
+// Proxy Browser Service Worker (PWABuilder Offline + Scramjet 2.1.0)
 importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet-controller@0.1.0/dist/controller.sw.js");
 
-const APP_CACHE = "pb-app-shell-v5";
+const APP_CACHE = "pb-app-shell-v6";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./css/styles.css"
+  "./css/styles.css",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
+const OFFLINE_HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline - Proxy Browser</title><style>body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0b0f17;color:#e8eaed;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;text-align:center;padding:24px}.box{max-width:360px}button{margin-top:14px;padding:10px 20px;border-radius:999px;border:0;background:#8ab4f8;color:#0b0f17;font-weight:600;cursor:pointer}</style></head><body><div class="box"><h2>You're Offline</h2><p>Proxy Browser couldn't reach the network. Check your connection and retry.</p><button onclick="location.reload()">Retry</button></div></body></html>`;
+
 const HAR_BC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pb-har") : null;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
@@ -84,15 +85,17 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== APP_CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== APP_CACHE).map((k) => caches.delete(k)));
+    if (self.registration && self.registration.navigationPreload) {
+      await self.registration.navigationPreload.enable().catch(() => {});
+    }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
-  // 1. Intercept and route all Scramjet 2.1.0 proxied requests
   if (self.$scramjetController && self.$scramjetController.shouldRoute(event)) {
     const startedAt = Date.now();
     event.respondWith(
@@ -111,21 +114,27 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. Fresh network-first with cache fallback for same-origin GET app assets (prevents mobile stale shell vs fresh JS mismatch)
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
-  event.respondWith(
-    fetch(req, { cache: "no-store" })
-      .then((res) => {
-        if (res && res.ok && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(APP_CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req))
-  );
+  event.respondWith((async () => {
+    try {
+      const preload = event.preloadResponse ? await event.preloadResponse : null;
+      const res = preload || await fetch(req, { cache: "no-store" });
+      if (res && res.ok && res.type === "basic") {
+        const copy = res.clone();
+        caches.open(APP_CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+      }
+      return res;
+    } catch (_) {
+      const cached = await caches.match(req);
+      if (cached) return cached;
+      if (req.mode === "navigate") {
+        return (await caches.match("./index.html")) || new Response(OFFLINE_HTML, { status: 200, headers: { "Content-Type": "text/html;charset=utf-8" } });
+      }
+      return Response.error();
+    }
+  })());
 });

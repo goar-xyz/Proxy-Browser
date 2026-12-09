@@ -601,7 +601,7 @@ body.wv-fullscreen #bottombar{display:none !important;}
 .cp-tag{font-size:10.5px;color:var(--text-2);background:var(--bg);padding:2px 7px;border-radius:4px;border:1px solid var(--border);flex-shrink:0;}
 
 /* Interactive Map Viewer (Colour) */
-.osm-map-wrap{position:relative;width:100%;height:220px;background:#162032;border-radius:10px;overflow:hidden;border:1px solid var(--border);margin:8px 0;user-select:none;cursor:crosshair;}
+.osm-map-wrap{position:relative;width:100%;height:135px;background:#162032;border-radius:10px;overflow:hidden;border:1px solid var(--border);margin:8px 0;user-select:none;cursor:crosshair;}
 .osm-tile-layer{position:absolute;inset:0;pointer-events:none;}
 .osm-tile{position:absolute;width:256px;height:256px;image-rendering:auto;}
 .osm-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;z-index:5;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6));font-size:26px;line-height:1;}

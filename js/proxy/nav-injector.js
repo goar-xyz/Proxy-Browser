@@ -3085,11 +3085,10 @@ iframe[src*="adservice"], iframe[src*="amazon-adsystem"] { display: none !import
 
 
 const KB_INJECT = (() => {
-  const kbCode = document.getElementById('kb-src') ? document.getElementById('kb-src').textContent : '';
   const endTag = String.fromCharCode(60, 47, 115, 99, 114, 105, 112, 116, 62);
   const scriptTag = '<script>';
   return scriptTag + 'try{\n' + kbCode.replace(new RegExp(endTag, 'gi'), endTag) +
-    '\nif(window.SecureKeyboard){var _kbSel="input:not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), textarea";window.SecureKeyboard.init({selector:_kbSel,accent:"#1a73e8",reserveSpace:false});var _autoOpenKb=function(){window.SecureKeyboard.attach(_kbSel);var af=document.querySelector("input[autofocus]:not([type=hidden]), textarea[autofocus]")||(document.activeElement&&/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)?document.activeElement:null);if(af){try{af.focus();}catch(_){}window.SecureKeyboard.show(af);}};document.addEventListener("DOMContentLoaded",_autoOpenKb);window.addEventListener("load",_autoOpenKb);setTimeout(_autoOpenKb,60);}\n}catch(e){}\n' + endTag;
+    '}catch(e){}\n' + endTag;
 })();
 
 function extractEffectiveBaseHref(htmlStr,baseUrl){

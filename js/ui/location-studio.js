@@ -196,7 +196,12 @@ const LocationStudio = {
 };
 $('#tp-map-btn').onclick = (e) => { e.stopPropagation(); DOM.tpDropdown.classList.remove('on'); LocationStudio.open(); };
 $('#settings-location-btn').onclick = () => LocationStudio.open();
+
 $('#loc-close-btn').onclick = () => LocationStudio.close();
+if($('#loc-header-close-btn')) $('#loc-header-close-btn').onclick = () => LocationStudio.close();
+if($('#location-modal')) $('#location-modal').addEventListener('click', (e) => { if(e.target && e.target.id === 'location-modal') LocationStudio.close(); });
+document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && $('#location-modal') && $('#location-modal').classList.contains('on')) LocationStudio.close(); });
+
 $('#loc-search-btn').onclick = () => LocationStudio.searchPlace($('#loc-search-input').value);
 $('#loc-search-input').addEventListener('keydown', (e) => { if(e.key === 'Enter') LocationStudio.searchPlace($('#loc-search-input').value); });
 $('#loc-apply-btn').onclick = () => LocationStudio.applyCustom();
