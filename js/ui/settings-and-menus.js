@@ -95,7 +95,7 @@ async function handleMenuAction(action){
       break;
     case 'settings':openSettings();break;
     case 'about':
-      showError('About Proxy Browser','Version 10.0 — Streaming engine with Scramjet rewriter, libcurl TLS over Wisp, tested ThorData country proxy routing, media streaming, offline ZIP archiving, and SQLite WASM.');
+      showError('About Proxy Browser','Proxy Browser — Private web browser PWA with live top-tier proxy routing, encrypted cloud sessions, full HAR capture, media streaming, and offline archiving.');
       break;
   }
 }
