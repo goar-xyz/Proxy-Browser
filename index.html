@@ -358,23 +358,32 @@
             <input type="file" id="session-file-input" accept=".har,.json" style="display:none">
           </div>
         </div>
-                <div style="display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;margin-top:4px">
+                <div style="display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;margin-top:4px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <div>
-              <div style="font-size:12.5px;font-weight:600;color:var(--text)">Automated Raw Session Archive &amp; Git Folder Sync</div>
-              <div style="font-size:11px;color:var(--text-2)" id="git-sync-status-sub">Auto-archiving all sessions in IndexedDB…</div>
+              <div style="font-size:12.5px;font-weight:600;color:var(--text)">Encrypted Resumable Cloud Sessions (AES-256-GCM)</div>
+              <div style="font-size:11px;color:var(--text-2)" id="s3-status-sub">Detecting Vercel Encrypted Vault / S3 backend…</div>
             </div>
-            <div class="switch" id="set-git-autosync"></div>
+            <button class="btn btn-sm" id="export-all-sessions-zip-btn" type="button">Export All (ZIP)</button>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-            <input type="text" id="git-repo-input" placeholder="owner/repo (auto-detected on GitHub Pages)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
-            <input type="text" id="git-folder-input" placeholder="Folder (default: sessions)" value="sessions" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
+            <input type="text" id="s3-session-id" placeholder="Session ID" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
+            <input type="password" id="s3-session-secret" placeholder="Client Encryption Key (AES-256-GCM)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <input type="password" id="git-token-input" placeholder="GitHub Fine-Grained PAT (Contents: Read &amp; Write)" style="flex:1;min-width:160px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
-            <button class="btn primary btn-sm" id="git-push-now-btn" type="button">Commit Now</button>
-            <button class="btn btn-sm" id="git-export-all-zip-btn" type="button">Export All (ZIP)</button>
+            <button class="btn primary btn-sm" id="s3-save-btn" type="button">Save Cloud Session</button>
+            <button class="btn btn-sm" id="s3-resume-btn" type="button">Resume Session</button>
+            <button class="btn btn-sm" id="s3-copy-link-btn" type="button">Copy Resume Link</button>
           </div>
+          <details id="s3-manual-details" style="font-size:11px;color:var(--text-2)">
+            <summary style="cursor:pointer;user-select:none">Custom S3 / Bucket Override (optional when deployed on Vercel)</summary>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+              <input type="text" id="s3-endpoint-input" placeholder="S3 Endpoint (e.g. https://cors.s3.g.megas4.com)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
+              <input type="text" id="s3-bucket-input" placeholder="Bucket Name" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
+              <input type="text" id="s3-ak-input" placeholder="Access Key ID (local only)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
+              <input type="password" id="s3-sk-input" placeholder="Secret Access Key (local only)" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
+            </div>
+          </details>
         </div>
         <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;padding-top:4px"></div>
       </div>

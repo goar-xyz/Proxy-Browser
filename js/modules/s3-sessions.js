@@ -1,7 +1,10 @@
 "use strict";
 
-/* ===================== MODULE: PB.S3Sessions (Rammerhead-Style Encrypted Resumable Sessions via S3 / R2) ===================== */
+/* ===================== MODULE: PB.S3Sessions (Rammerhead-Style Encrypted Resumable Sessions via Vercel Vault / S3) ===================== */
 PB.register('S3Sessions', {
+  vercelVaultReady: false,
+  vercelVaultChecked: false,
+
   getSessionIdentity(){
     let id = store.get('pb.s3.session_id', '');
     let secret = store.get('pb.s3.session_secret', '');
@@ -27,18 +30,38 @@ PB.register('S3Sessions', {
     return {
       endpoint: String(cfg.endpoint || '').replace(/\/+$/, ''),
       bucket: String(cfg.bucket || '').trim(),
-      region: String(cfg.region || 'auto').trim() || 'auto',
+      region: String(cfg.region || 'eu-paris-1').trim() || 'eu-paris-1',
       prefix: String(cfg.prefix || 'sessions').replace(/^\/+|\/+$/g, ''),
       accessKey: String(cfg.accessKey || '').trim(),
       secretKey: String(cfg.secretKey || '').trim(),
       presignedBase: String(cfg.presignedBase || '').replace(/\/+$/, ''),
-      autoSync: Boolean(cfg.autoSync)
+      autoSync: cfg.autoSync !== false
     };
   },
 
   saveConfig(cfg){
     store.set('pb.s3.cfg', cfg);
     this.updateStatusUI();
+  },
+
+  async detectVercelVault(){
+    if(this.vercelVaultChecked) return this.vercelVaultReady;
+    this.vercelVaultChecked = true;
+    try{
+      if(location.protocol === 'file:' || /\.github\.io$/i.test(location.hostname)){
+        this.vercelVaultReady = false;
+        return false;
+      }
+      const res = await fetch('/api/session?health=1', { cache: 'no-store' });
+      if(res.ok){
+        const j = await res.json();
+        this.vercelVaultReady = Boolean(j && j.ok && j.configured);
+        this.updateStatusUI();
+        return this.vercelVaultReady;
+      }
+    }catch(_){}
+    this.vercelVaultReady = false;
+    return false;
   },
 
   async _hmac(keyBytes, msg){
@@ -53,8 +76,21 @@ PB.register('S3Sessions', {
     return Array.from(buf, b => b.toString(16).padStart(2, '0')).join('');
   },
 
-  async _signedS3Fetch(method, objectKey, bodyStr = ''){
+  async _signedS3Fetch(method, objectKey, bodyStr = '', sessionId = ''){
     const cfg = this.getConfig();
+    const hasManualKeys = Boolean(cfg.endpoint && cfg.bucket && cfg.accessKey && cfg.secretKey);
+
+    if(!hasManualKeys && !cfg.presignedBase){
+      const vaultOk = await this.detectVercelVault();
+      if(vaultOk && sessionId){
+        return fetch(`/api/session?id=${encodeURIComponent(sessionId)}`, {
+          method,
+          headers: bodyStr ? { 'Content-Type': 'application/json' } : {},
+          body: method === 'PUT' ? bodyStr : undefined
+        });
+      }
+    }
+
     if(cfg.presignedBase){
       const url = `${cfg.presignedBase}/${objectKey}`;
       return fetch(url, {
@@ -63,9 +99,11 @@ PB.register('S3Sessions', {
         body: method === 'PUT' ? bodyStr : undefined
       });
     }
-    if(!cfg.endpoint || !cfg.bucket || !cfg.accessKey || !cfg.secretKey){
-      throw new Error('Configure S3 endpoint, bucket, and keys (or a pre-signed base URL) first.');
+
+    if(!hasManualKeys){
+      throw new Error('Deploy on Vercel with S3 env vars (see .env.example), or enter S3 Endpoint / Bucket / Keys below.');
     }
+
     const now = new Date();
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
@@ -119,7 +157,7 @@ PB.register('S3Sessions', {
     const payload = JSON.stringify(this.buildFullSessionState());
     const encrypted = await PB.Crypto.encryptString(payload, secret);
     const body = JSON.stringify({ id, v: 1, encrypted });
-    const res = await this._signedS3Fetch('PUT', objectKey, body);
+    const res = await this._signedS3Fetch('PUT', objectKey, body, id);
     if(!res.ok) throw new Error(`S3 PUT failed: HTTP ${res.status}`);
     this.updateStatusUI(`Saved encrypted session (${id.slice(0,8)}…) at ${new Date().toLocaleTimeString()}`);
     return { id, secret, objectKey };
@@ -131,7 +169,7 @@ PB.register('S3Sessions', {
     if(!id || !secret) throw new Error('Both Session ID and Session Key are required to resume.');
     const cfg = this.getConfig();
     const objectKey = `${cfg.prefix}/${id}.pbenc`;
-    const res = await this._signedS3Fetch('GET', objectKey, '');
+    const res = await this._signedS3Fetch('GET', objectKey, '', id);
     if(!res.ok) throw new Error(`S3 GET failed: HTTP ${res.status}`);
     const wrapper = await res.json();
     const plainJson = await PB.Crypto.decryptString(wrapper.encrypted, secret);
@@ -166,11 +204,13 @@ PB.register('S3Sessions', {
     const el = document.getElementById('s3-status-sub');
     if(!el) return;
     const { id } = this.getSessionIdentity();
-    el.textContent = msg || `Isolated Session ID: ${id} (AES-256-GCM client-encrypted)`;
+    const modeLabel = this.vercelVaultReady ? 'Vercel Encrypted Vault (Zero-Key)' : 'Client S3 / Pre-signed';
+    el.textContent = msg || `${modeLabel} • Isolated ID: ${id.slice(0, 12)}… (AES-256-GCM)`;
   },
 
-  init(){
+  async init(){
     this.getSessionIdentity();
+    await this.detectVercelVault();
     try{
       const q = new URLSearchParams(location.search);
       const sId = q.get('session');
@@ -179,7 +219,8 @@ PB.register('S3Sessions', {
     }catch(_){}
     window.addEventListener('pagehide', () => {
       const cfg = this.getConfig();
-      if(cfg.autoSync) this.saveToS3().catch(()=>{});
+      const hasBackend = this.vercelVaultReady || cfg.presignedBase || (cfg.endpoint && cfg.bucket && cfg.accessKey && cfg.secretKey);
+      if(cfg.autoSync && hasBackend) this.saveToS3().catch(()=>{});
     });
     this.updateStatusUI();
   }
