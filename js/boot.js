@@ -65,6 +65,10 @@ async function init(){
   PB.CapacitorBridge.init();
   if(PB.AndroidBridge) PB.AndroidBridge.init();
   if(PB.Fingerprint) PB.Fingerprint.init();
+  if(PB.Profiles) PB.Profiles.init();
+  if(PB.JsSandbox) PB.JsSandbox.init();
+  if(PB.PopupManager) PB.PopupManager.init();
+  if(PB.AskGemini) PB.AskGemini.init();
     PB.WispAuto.selectFastest().catch(()=>{});
   if(PB.WispAuto.startPeriodicFailover) PB.WispAuto.startPeriodicFailover();
   PB.AutoArchive.init();

@@ -112,11 +112,16 @@ const CookieEditorLib = {
 };
 
 function persistCookieJar(){
-  store.set('cj', state.cookieJar);
-  if(WasmDB.ready) WasmDB.syncCookies(state.cookieJar);
-  if(state.worker) state.worker.postMessage({t:'set-cookies', cookies:state.cookieJar});
+  const pid = (typeof state !== 'undefined' && state.activeProfileId) || 'default';
+  if(window.PB && PB.Profiles){
+    PB.Profiles.setCookies(pid, state.cookieJar);
+  }else{
+    store.set('cj', state.cookieJar);
+  }
+  if(pid === 'default' && WasmDB.ready) WasmDB.syncCookies(state.cookieJar);
+  if(state.worker) state.worker.postMessage({t:'set-cookies', profileId:pid, cookies:state.cookieJar});
   for(const t of state.tabs.values()){
-    if(t.iframe && t.iframe.contentWindow && t.url && /^https?:/i.test(t.url)){
+    if((t.profileId||'default') === pid && t.iframe && t.iframe.contentWindow && t.url && /^https?:/i.test(t.url)){
       try{
         const host = new URL(t.url).hostname.toLowerCase();
         const cStr = state.cookieJar.filter(c => {

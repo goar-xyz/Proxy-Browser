@@ -1,8 +1,9 @@
 "use strict";
 
 class Tab{
-  constructor(){
+  constructor(opts){
     this.id=state.nextTabId++;
+    this.profileId=(opts&&opts.profileId)||state.activeProfileId||'default';
     this.url='about:blank';
     this.title='New Tab';
     this.history=[];this.histIdx=-1;this.bfCache=new Map();
@@ -123,6 +124,8 @@ class Tab{
       noSsl:state.settings.noSsl,
       chHeaders:state.settings.chHeaders,
       referer:(this.history[this.histIdx-1]&&this.history[this.histIdx-1].url)||'',
+      profileId:this.profileId||'default',
+      cookieList:(window.PB&&PB.Profiles)?PB.Profiles.getCookies(this.profileId):state.cookieJar,
       cookies:state.settings.cookies,
       dnt:state.settings.dnt,
       adblock:state.settings.adblock,
@@ -301,7 +304,7 @@ class Tab{
     this.readerMode=false;
     DOM.readerBtn.classList.remove('active');
     try{
-      const processed=processHead(htmlStr,url);
+      const processed=processHead(htmlStr,url,this.profileId);
       if(this.blobUrl)URL.revokeObjectURL(this.blobUrl);
       this.blobUrl=URL.createObjectURL(new Blob([processed],{type:'text/html;charset=utf-8'}));
       try{
@@ -441,6 +444,7 @@ class Tab{
   activate(){
     state.tabs.forEach(t=>{t.iframe.style.display='none';});
     state.activeTabId=this.id;
+    if(window.PB&&PB.Profiles) PB.Profiles.setActive(this.profileId||'default');
     DOM.readerBtn.classList.toggle('active',!!this.readerMode);
     if(this.url==='about:blank'){
       DOM.home.classList.add('on');
@@ -458,6 +462,7 @@ class Tab{
     updateBookmarkStar();
     renderDetectedMedia();
     renderChromeTabStrip();
+    if(window.PB && PB.AskGemini && PB.AskGemini.openState) PB.AskGemini.refreshContextChip();
   }
   close(){
     if(this.webView){ try{ this.webView.destroy(); }catch(_){} this.webView=null; }
@@ -474,7 +479,9 @@ function renderChromeTabStrip(){
     const el=document.createElement('div');
     el.className='chrome-tab'+(tab.id===state.activeTabId?' active':'')+(tab.loading?' loading':'');
     const host=(()=>{try{return tab.url==='about:blank'?'N':new URL(tab.url).hostname.replace(/^www\./,'')[0].toUpperCase();}catch(e){return 'W';}})();
-    el.innerHTML=`<div class="chrome-tab-fav">${escapeHtml(host)}</div>
+    const _prof = (window.PB && PB.Profiles) ? PB.Profiles.get(tab.profileId || 'default') : null;
+    const _profDot = (_prof && _prof.id !== 'default') ? `<span title="${escapeAttr(_prof.name)}" style="width:7px;height:7px;border-radius:50%;background:${escapeAttr(_prof.color)};flex-shrink:0"></span>` : '';
+    el.innerHTML=`${_profDot}<div class="chrome-tab-fav">${escapeHtml(host)}</div>
       <div class="chrome-tab-title">${escapeHtml(tab.title||'New Tab')}</div>
       <button class="chrome-tab-close" title="Close Tab">${svg('close')}</button>`;
     el.onclick=(e)=>{
@@ -509,7 +516,7 @@ function updateBookmarkStar(){
 }
 
 function newTab(url='about:blank', opts={}){
-  const tab=new Tab();
+  const tab=new Tab(opts);
   if(opts && opts.openerTabId) tab.openerTabId=opts.openerTabId;
   state.tabs.set(tab.id,tab);
   activateTab(tab.id);
@@ -579,6 +586,7 @@ function saveTabs(){
   const list=Array.from(state.tabs.values());
   const activeIdx=Math.max(0,list.findIndex(t=>t.id===state.activeTabId));
   const serializedTabs=list.map(t=>({
+    profileId:t.profileId||'default',
     url:isSandboxContainerUrl(t.url)?'about:blank':t.url,
     title:isSandboxContainerUrl(t.url)?'New Tab':t.title,
     history:(t.history||[]).filter(h=>h&&h.url&&!isSandboxContainerUrl(h.url)).slice(-30),
@@ -602,7 +610,7 @@ function restoreTabs(){
   if(!saved||!saved.length){newTab();return;}
   saved.forEach(t=>{
     const validUrl=(t&&t.url&&!isSandboxContainerUrl(t.url))?t.url:'about:blank';
-    const tab=new Tab();
+    const tab=new Tab({profileId:(t&&t.profileId)||'default'});
     state.tabs.set(tab.id,tab);
     if(Array.isArray(t.history)&&t.history.length){
       tab.history=t.history.filter(h=>h&&h.url&&!isSandboxContainerUrl(h.url));

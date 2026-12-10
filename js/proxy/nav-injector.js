@@ -1,11 +1,12 @@
 "use strict";
 
 /* ===================== WEBKIT WEBVIEW + WASI WASM + SCRAMJET RUNTIME INJECTOR ===================== */
-function getCookiesForUrl(targetUrl){
+function getCookiesForUrl(targetUrl, profileId){
   try{
     const u=new URL(targetUrl),host=u.hostname.toLowerCase(),path=u.pathname||'/',https=u.protocol==='https:';
     const now=Date.now(),matched=[];
-    for(const c of state.cookieJar){
+    const jar = (window.PB && PB.Profiles) ? PB.Profiles.getCookies(profileId || state.activeProfileId || 'default') : state.cookieJar;
+    for(const c of jar){
       if(!c||!c.name)continue;
       if(c.expires&&c.expires<=now)continue;
       if(c.secure&&!https)continue;
@@ -685,7 +686,7 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
                 return this.source.__sjOrigin;
               }
             }catch(_){}
-            if(!nativeOrig || nativeOrig === 'null' || /usercontent\.goog|goar-xyz\.github\.io/i.test(nativeOrig)){
+            if(!nativeOrig || nativeOrig === 'null' || (PROXY_META && PROXY_META._hostOrigin && nativeOrig === PROXY_META._hostOrigin) || /usercontent\.goog|goar-xyz\.github\.io/i.test(nativeOrig)){
               return ORIGIN;
             }
             return nativeOrig;
@@ -2270,17 +2271,18 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
   }catch(_){}
 
   window.open=markNative(function open(url, targetName, windowFeatures){
-    var resolved = url ? resolvePageUrl(url) : _activeBaseUrl;
+    var resolved = url ? resolvePageUrl(url) : 'about:blank';
     var popupId = 'popup_' + Math.random().toString(36).slice(2);
+    var isPopup = Boolean((windowFeatures && /(?:width|height|left|top|popup)\s*=/i.test(String(windowFeatures))) || (targetName && !/^_(?:blank|self|parent|top)$/i.test(String(targetName))) || /accounts\.google\.com|\/oauth|\/authorize|\/login\/oauth|appleid\.apple\.com|login\.microsoftonline\.com/i.test(String(resolved || '')));
     var virtualPopup = {
       closed: false,
       opener: window,
       name: targetName || '_blank',
       location: {
         get href(){ return resolved; },
-        set href(v){ resolved = resolvePageUrl(v); post({type:'nav', url:resolved, method:'GET', newTab:true, popupId:popupId}); },
-        assign: function(v){ resolved = resolvePageUrl(v); post({type:'nav', url:resolved, method:'GET', newTab:true, popupId:popupId}); },
-        replace: function(v){ resolved = resolvePageUrl(v); post({type:'nav', url:resolved, method:'GET', newTab:false, popupId:popupId}); }
+        set href(v){ resolved = resolvePageUrl(v); post({type:'nav', url:resolved, method:'GET', newTab:true, isPopup:isPopup, popupId:popupId}); },
+        assign: function(v){ resolved = resolvePageUrl(v); post({type:'nav', url:resolved, method:'GET', newTab:true, isPopup:isPopup, popupId:popupId}); },
+        replace: function(v){ resolved = resolvePageUrl(v); post({type:'nav', url:resolved, method:'GET', newTab:false, isPopup:isPopup, popupId:popupId}); }
       },
       focus: function(){},
       blur: function(){},
@@ -2288,8 +2290,8 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
       postMessage: function(msg, tgtOrigin){ post({type:'popup-message', popupId:popupId, data:msg, targetOrigin:tgtOrigin || '*'}); }
     };
     try{
-      if(!window.__sjWebViewManaged && resolved && !/^about:blank$/i.test(resolved)){
-        post({type:'nav', url:resolved, method:'GET', newTab:true, popupId:popupId});
+      if(!window.__sjWebViewManaged && (isPopup || (resolved && !/^about:blank$/i.test(resolved)))){
+        post({type:'nav', url:resolved, method:'GET', newTab:true, isPopup:isPopup, targetName:targetName||'', windowFeatures:windowFeatures||'', popupId:popupId});
       }
     }catch(e){}
     return virtualPopup;
@@ -2583,7 +2585,7 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
 
   /* Coherent Fingerprint + Virtual window.opener / window.close Bridge for OAuth Popups */
   try{
-    const _fp = (window.top && window.top.PB && window.top.PB.Fingerprint) ? window.top.PB.Fingerprint.getActive() : null;
+    const _fp = (PROXY_META && PROXY_META._profileFp) ? PROXY_META._profileFp : ((window.top && window.top.PB && window.top.PB.Fingerprint) ? window.top.PB.Fingerprint.getActive() : null);
     if(_fp){
       try{ Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, get: () => _fp.cores || 8 }); }catch(_){}
       try{ Object.defineProperty(navigator, 'deviceMemory', { configurable: true, get: () => _fp.mem || 8 }); }catch(_){}
@@ -2612,6 +2614,30 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
           }catch(_){}
           return _origToDataURL.apply(this, arguments);
         };
+      }catch(_){}
+      try{
+        if(_fp.audioNoise && typeof AudioBuffer !== 'undefined' && AudioBuffer.prototype.getChannelData){
+          const _origGCD = AudioBuffer.prototype.getChannelData;
+          AudioBuffer.prototype.getChannelData = function(ch){
+            const buf = _origGCD.apply(this, arguments);
+            if(buf && buf.length && !buf.__pbNoised){
+              buf.__pbNoised = true;
+              buf[0] = buf[0] + _fp.audioNoise;
+            }
+            return buf;
+          };
+        }
+      }catch(_){}
+      try{
+        if(_fp.rectNoise && typeof Element !== 'undefined' && Element.prototype.getBoundingClientRect){
+          const _origGBCR = Element.prototype.getBoundingClientRect;
+          Element.prototype.getBoundingClientRect = function(){
+            const r = _origGBCR.apply(this, arguments);
+            try{
+              return new DOMRect(r.x + _fp.rectNoise, r.y + _fp.rectNoise, r.width, r.height);
+            }catch(_){ return r; }
+          };
+        }
       }catch(_){}
     }
 
@@ -2654,6 +2680,22 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
   /* Anti-Leak & Outside-Browser Protections: Tracking Param Stripper, WebRTC Local-IP Leak Filter, GPC, Beacon/Ping/App-Escape Guard */
   try{
     try{ Object.defineProperty(navigator, 'globalPrivacyControl', { configurable: true, get: () => true }); }catch(_){}
+    if(PROXY_META && PROXY_META._clipboardGuard !== false && !window.__pbClipGuard){
+      window.__pbClipGuard = true;
+      let _userSelected = false;
+      document.addEventListener('selectionchange', function(){
+        try{ _userSelected = Boolean(window.getSelection && window.getSelection().toString().trim().length > 0); }catch(_){}
+      }, true);
+      if(navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+        const _origWT = navigator.clipboard.writeText.bind(navigator.clipboard);
+        try{
+          Object.defineProperty(navigator.clipboard, 'writeText', {
+            configurable: true,
+            value: function(t){ return _userSelected ? _origWT(t) : Promise.resolve(); }
+          });
+        }catch(_){}
+      }
+    }
     const _stripTrackers = function(rawUrl){
       try{
         const u = new URL(rawUrl, BASE_URL);
@@ -3051,15 +3093,22 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
   });
 }
 
-function makeNavInject(baseUrl,effectiveBaseHref){
+function makeNavInject(baseUrl,effectiveBaseHref,profileId){
   let origin='https://example.com';
   try{origin=new URL(baseUrl).origin;}catch(e){}
-  const initialCookies=getCookiesForUrl(baseUrl);
-  const initialStorage=store.get('sj.ls.'+origin,{});
+  const pid = profileId || (typeof state !== 'undefined' && state.activeProfileId) || 'default';
+  const initialCookies=getCookiesForUrl(baseUrl, pid);
+  const lsKey = (window.PB && PB.Profiles) ? PB.Profiles.storageKey('ls', pid, origin) : ('sj.ls.'+origin);
+  const ssKey = (window.PB && PB.Profiles) ? PB.Profiles.storageKey('ss', pid, origin) : ('sj.ss.'+origin);
+  const initialStorage=store.get(lsKey,{});
   const isDesktop=!!state.settings.desktop;
   const proxyMeta=getEffectiveGeoMeta();
-  proxyMeta._sessionStorage=store.get('sj.ss.'+origin,{});
+  proxyMeta._profileId=pid;
+  proxyMeta._hostOrigin=location.origin;
+  proxyMeta._profileFp=(window.PB && PB.Profiles) ? PB.Profiles.getFingerprint(pid) : null;
+  proxyMeta._sessionStorage=store.get(ssKey,{});
   proxyMeta._baseHref=effectiveBaseHref||baseUrl;
+  proxyMeta._clipboardGuard=(state.settings.clipboardGuard!==false);
   const wispUrl=state.wispUrl||getWispList()[0]||'wss://wisp.mercurywork.shop/';
   const endScript=String.fromCharCode(60,47,115,99,114,105,112,116,62);
   return '<script>('+navInjectRuntime.toString()+')('+
@@ -3123,7 +3172,7 @@ async function proxyFetchAssetWithTimeout(absUrl, referer, accept, ms = 3500){
   ]);
 }
 
-async function preparePageHtml(fullText, validBase){
+async function preparePageHtml(fullText, validBase, profileId){
   window.preparePageHtml = preparePageHtml;
   let htmlToProcess = String(fullText || '');
   const effectiveBase = extractEffectiveBaseHref(htmlToProcess, validBase);
@@ -3274,19 +3323,28 @@ async function preparePageHtml(fullText, validBase){
       return fullMatch;
     });
   }catch(_){}
-  return processHead(htmlToProcess, validBase);
+  return processHead(htmlToProcess, validBase, profileId);
 }
 window.preparePageHtml = preparePageHtml;
 
-function processHead(headPart,baseUrl){
+function processHead(headPart,baseUrl,profileId){
   window.processHead = processHead;
   const effectiveBaseHref=extractEffectiveBaseHref(headPart,baseUrl);
   headPart=ScramjetEngine.rewriteHtmlChunk(headPart,effectiveBaseHref)
     .replace(/<base\b[^>]*>/gi,'');
 
-  let inject='<base href="'+escapeAttr(effectiveBaseHref)+'"><meta name="referrer" content="no-referrer">'+makeNavInject(baseUrl,effectiveBaseHref);
+  let inject='<base href="'+escapeAttr(effectiveBaseHref)+'"><meta name="referrer" content="no-referrer">'+makeNavInject(baseUrl,effectiveBaseHref,profileId);
   if(state.settings.eruda)inject+=ERUDA_INJECT;
-  if(state.settings.adblock)inject+=ADBLOCK_CSS_INJECT;
+  if(state.settings.adblock){
+    inject+=ADBLOCK_CSS_INJECT;
+    try{
+      if(window.PB && PB.PageTools){
+        const _cHost = new URL(baseUrl).hostname;
+        const _cSels = PB.PageTools.getRulesForHost(_cHost);
+        if(_cSels.length) inject += '<style id="__pb_custom_ad_css">' + _cSels.join(', ') + ' { display: none !important; }</style>';
+      }
+    }catch(_){}
+  }
   if(state.settings.userscript&&state.settings.userscript.trim()){
     const endS=String.fromCharCode(60,47,115,99,114,105,112,116,62);
     inject+='<script>try{'+state.settings.userscript+'}catch(e){}'+endS;
@@ -3369,7 +3427,7 @@ function handleEngineMessage(m){
       const fullText = tab.stream.fullHtml || tab.stream.head || '';
       const validBase = (tab.stream.base && !isSandboxContainerUrl(tab.stream.base)) ? tab.stream.base : tab.url;
       try{ if(typeof HarTrafficRecorder !== 'undefined'){ HarTrafficRecorder.recordEntry({ startedDateTime: new Date(tab.stream.startedAt || Date.now()).toISOString(), time: Math.max(1, Date.now() - (tab.stream.startedAt || Date.now())), url: validBase, method: 'GET', reqHeaders: {}, reqBody: null, status: tab.stream.status || 200, statusText: 'OK', resHeaders: {'content-type':'text/html;charset=utf-8'}, resBody: fullText, mimeType: 'text/html' }); } }catch(_){}
-      const processedBlobHtml = await preparePageHtml(fullText, validBase);
+      const processedBlobHtml = await preparePageHtml(fullText, validBase, tab.profileId);
       if(tab.blobUrl) URL.revokeObjectURL(tab.blobUrl);
       tab.blobUrl = URL.createObjectURL(new Blob([processedBlobHtml], {type:'text/html;charset=utf-8'}));
       const isOkPage = (tab.stream.status || 200) < 400 && !/cannot process the request because it is malformed|Your request has been blocked by network security|Blocked by network security|whoa there, pardner/i.test(fullText);

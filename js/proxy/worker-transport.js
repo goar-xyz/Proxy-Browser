@@ -43,16 +43,26 @@ function createWorker(){
     }
     let curl=null;
     const controllers=new Map();
-    let cookieJar=[];
+    const cookieJars=new Map();
+    function getJar(pid){
+      const k=pid||'default';
+      if(!cookieJars.has(k)) cookieJars.set(k,[]);
+      return cookieJars.get(k);
+    }
+    function setJar(pid,arr){
+      const k=pid||'default';
+      cookieJars.set(k, Array.isArray(arr) ? arr : []);
+    }
     let forceRelaxedSsl=true;
 
-    function cookieHeader(url){
+    function cookieHeader(url, pid){
       try{
         const u=new URL(url),host=u.hostname.toLowerCase(),path=u.pathname||'/';
         const https=u.protocol==='https:';
         const now=Date.now();
         const matched=[];
-        for(const c of cookieJar){
+        const _jar = getJar(pid);
+        for(const c of _jar){
           if(!c||!c.name)continue;
           if(c.expires&&c.expires<=now)continue;
           if(c.secure&&!https)continue;
@@ -80,7 +90,7 @@ function createWorker(){
       if(!rp.startsWith(cp))return false;
       return cp.endsWith('/')||rp.charAt(cp.length)==='/';
     }
-    function parseSetCookie(rawHeaders,requestUrl,rawPairs){
+    function parseSetCookie(rawHeaders,requestUrl,rawPairs,pid){
       try{
         const u=new URL(requestUrl),host=u.hostname.toLowerCase();
         let raws=[];
@@ -132,14 +142,17 @@ function createWorker(){
             path='/';
             secure=true;
           }
-          cookieJar=cookieJar.filter(c=>!((c.domain||'').toLowerCase().replace(/^\./,'')===domain&&c.name===name&&(c.path||'/')===path));
+          let jar = getJar(pid);
+          jar=jar.filter(c=>!((c.domain||'').toLowerCase().replace(/^\./,'')===domain&&c.name===name&&(c.path||'/')===path));
           if((maxAge!==null&&maxAge<=0)||(expires!==null&&expires<=now)||value.toLowerCase()==='deleted'){
-            cookieJar=cookieJar.filter(c=>!(c.name===name&&(host===(c.domain||'').toLowerCase()||host.endsWith('.'+(c.domain||'').toLowerCase()))));
+            jar=jar.filter(c=>!(c.name===name&&(host===(c.domain||'').toLowerCase()||host.endsWith('.'+(c.domain||'').toLowerCase()))));
+            setJar(pid, jar);
             continue;
           }
-          cookieJar.push({domain,hostOnly,name,value,path,expires,httpOnly,secure,sameSite});
+          jar.push({domain,hostOnly,name,value,path,expires,httpOnly,secure,sameSite});
+          setJar(pid, jar);
         }
-        self.postMessage({t:'cookies-updated',cookies:cookieJar});
+        self.postMessage({t:'cookies-updated',profileId:pid||'default',cookies:getJar(pid)});
       }catch(e){}
     }
 
@@ -169,16 +182,19 @@ function createWorker(){
       return p;
     }
 
-    let httpSession = null;
-    function getWispHttpSession(){
-      if(httpSession) return httpSession;
+    const httpSessions = new Map();
+    function getWispHttpSession(pid){
+      const k = pid || 'default';
+      if(httpSessions.has(k)) return httpSessions.get(k);
       if(curl && typeof curl.HTTPSession === 'function'){
         try{
-          httpSession = new curl.HTTPSession({ enable_cookies: true });
-          if(typeof httpSession.set_connections === 'function') httpSession.set_connections(30, 20, 6);
-        }catch(_){ httpSession = null; }
+          const sess = new curl.HTTPSession({ enable_cookies: false });
+          if(typeof sess.set_connections === 'function') sess.set_connections(30, 20, 6);
+          httpSessions.set(k, sess);
+          return sess;
+        }catch(_){}
       }
-      return httpSession;
+      return null;
     }
     function workerSha256Hex(ascii){
       const K=[
@@ -262,8 +278,8 @@ function createWorker(){
       }
       return null;
     }
-    async function wispCurlFetch(u, o){
-      const sess = getWispHttpSession();
+    async function wispCurlFetch(u, o, pid){
+      const sess = getWispHttpSession(pid);
       const doReq = (url, opts) => (sess && typeof sess.fetch === 'function' && (!opts || !opts.proxy)) ? sess.fetch(url, opts) : curl.fetch(url, opts);
       let resp = await doReq(u, o);
       if(resp && /publicwww\.com/i.test(u)){
@@ -272,9 +288,9 @@ function createWorker(){
           if(!txt.includes('<table class="table">') && !txt.trim().startsWith('http')){
             const tok = workerSolvePublicWwwPow(txt);
             if(tok){
-              parseSetCookie(null, 'https://publicwww.com/', [['set-cookie', `_t=${tok}; Path=/; Domain=publicwww.com; SameSite=Lax`]]);
+              parseSetCookie(null, 'https://publicwww.com/', [['set-cookie', `_t=${tok}; Path=/; Domain=publicwww.com; SameSite=Lax`]], pid);
               const retryOpts = Object.assign({}, o || {}, { headers: Object.assign({}, (o && o.headers) || {}) });
-              const ch = cookieHeader('https://publicwww.com/');
+              const ch = cookieHeader('https://publicwww.com/', pid);
               retryOpts.headers['Cookie'] = ch ? `${ch}; _t=${tok}` : `_t=${tok}`;
               retryOpts.headers['Referer'] = 'https://publicwww.com/';
               resp = await doReq(u, retryOpts);
@@ -290,7 +306,7 @@ function createWorker(){
       return resp;
     }
 
-    function parseRawHeadersChronologically(rawHeaders, headersObj, startUrl){
+    function parseRawHeadersChronologically(rawHeaders, headersObj, startUrl, pid){
       let walkUrl = startUrl;
       if(Array.isArray(rawHeaders) && rawHeaders.length){
         for(const pair of respHeadersOrArray(rawHeaders)){
@@ -298,23 +314,23 @@ function createWorker(){
           const hk=String(pair[0]||'').toLowerCase();
           const hv=String(pair[1]||'').trim();
           if(hk==='set-cookie'&&hv){
-            parseSetCookie(null, walkUrl, [['set-cookie', hv]]);
+            parseSetCookie(null, walkUrl, [['set-cookie', hv]], pid);
           }else if(hk==='location'&&hv){
             try{walkUrl=new URL(hv.replace(/&amp;/gi,'&'),walkUrl).href;}catch(_){}
           }
         }
       }else if(headersObj){
-        parseSetCookie(headersObj, walkUrl, null);
+        parseSetCookie(headersObj, walkUrl, null, pid);
       }
       return walkUrl;
     }
     function respHeadersOrArray(a){ return Array.isArray(a) ? a : []; }
 
-    async function followRedirectsWithCookies(resp,currentUrl,opts,fetchFn){
+    async function followRedirectsWithCookies(resp,currentUrl,opts,fetchFn,pid){
       let hops=0;
       let cur=currentUrl;
       if(resp){
-        const walked=parseRawHeadersChronologically(resp.raw_headers, resp.headers, cur);
+        const walked=parseRawHeadersChronologically(resp.raw_headers, resp.headers, cur, pid);
         if(walked!==cur)cur=walked;
       }
       if(resp&&resp.url&&/^https?:/i.test(resp.url)&&resp.url!==currentUrl){
@@ -343,13 +359,13 @@ function createWorker(){
         } else if((resp.status===307||resp.status===308)&&hopOpts.method==='POST'){
           try{ hopOpts.headers['Origin']=new URL(prevUrl).origin; }catch(_){}
         }
-        const ch=cookieHeader(cur);
+        const ch=cookieHeader(cur, pid);
         if(ch)hopOpts.headers['Cookie']=ch;
         else delete hopOpts.headers['Cookie'];
         try{hopOpts.headers['Referer']=prevUrl;}catch(_){}
         resp=await fetchFn(cur,hopOpts);
         if(resp){
-          parseRawHeadersChronologically(resp.raw_headers, resp.headers, cur);
+          parseRawHeadersChronologically(resp.raw_headers, resp.headers, cur, pid);
         }
         hops++;
       }
@@ -361,12 +377,18 @@ function createWorker(){
 
     const WAF_BLOCK_BODY_RX = /Your request has been blocked by network security|Blocked by network security|whoa there, pardner|Our systems have detected unusual traffic|\/sp\/captcha|<title>[^<]*(?:Captcha|Robot or human|Access Denied|Just a moment|Attention Required|Security Check|Pardon Our Interruption)/i;
 
-    async function validateNonCaptchaResponse(resp, targetUrl, isFromRelay, isSubresource){
+    const AUTH_CHALLENGE_URL_RX = /(?:^|\.)(?:accounts\.google\.com|myaccount\.google\.com|challenges\.cloudflare\.com|hcaptcha\.com|recaptcha\.net|arkoselabs\.com|captcha-delivery\.com|login\.microsoftonline\.com|appleid\.apple\.com|github\.com\/login|discord\.com\/login)\b|\/(?:signin|login|oauth|auth|challenge|recaptcha|turnstile|hcaptcha|sorry\/index)/i;
+
+    async function validateNonCaptchaResponse(resp, targetUrl, isFromRelay, isSubresource, allowInteractiveChallenge){
       if(!resp || typeof resp.status !== 'number' || resp.status <= 0){
         throw new Error('Invalid HTTP response');
       }
       const finalUrl = String(resp._finalUrl || resp.url || targetUrl || '');
-      if(/\/(sp\/captcha|sorry\/index|cdn-cgi\/challenge-platform)/i.test(finalUrl)){
+      const isSearchEngineScrape = /(?:^|\.)(startpage\.com|duckduckgo\.com)\b|google\.com\/search/i.test(finalUrl);
+      const isAuthOrChallenge = AUTH_CHALLENGE_URL_RX.test(finalUrl) && !isSearchEngineScrape;
+      const canRenderChallenge = !isFromRelay && !isSearchEngineScrape && (Boolean(allowInteractiveChallenge) || isAuthOrChallenge);
+
+      if(!canRenderChallenge && /\/(sp\/captcha|sorry\/index|cdn-cgi\/challenge-platform)/i.test(finalUrl)){
         throw new Error('WAF/CAPTCHA redirect detected: ' + finalUrl);
       }
       if(isFromRelay && resp.status >= 400){
@@ -374,18 +396,17 @@ function createWorker(){
       }
       const ctype = (resp.headers && resp.headers.get && resp.headers.get('content-type')) || '';
       const isHtmlOrEmpty = !ctype || /text\/html|application\/xhtml/i.test(ctype);
-      const isSearchEngineScrape = /(?:^|\.)(startpage\.com|duckduckgo\.com)\b|google\.com\/search/i.test(finalUrl);
       const isWafSuspectHost = /(?:^|\.)(reddit\.com|redd\.it)\b/i.test(finalUrl);
 
       if(isSearchEngineScrape && resp.status >= 400){
         throw new Error('Search engine error status ' + resp.status);
       }
-      if(!isSubresource && (resp.status === 403 || resp.status === 429 || resp.status === 503) && isHtmlOrEmpty){
+      if(!canRenderChallenge && !isSubresource && (resp.status === 403 || resp.status === 429 || resp.status === 503) && isHtmlOrEmpty){
         throw new Error('WAF HTTP ' + resp.status + ' block on navigation');
       }
       if(isHtmlOrEmpty && (!isSubresource || resp.status === 403 || resp.status === 429 || resp.status === 503 || isSearchEngineScrape || isWafSuspectHost)){
         const bodyTxt = await resp.text();
-        if(WAF_BLOCK_BODY_RX.test(bodyTxt)){
+        if(!canRenderChallenge && WAF_BLOCK_BODY_RX.test(bodyTxt)){
           throw new Error('WAF or network security block page detected');
         }
         const hdrsCopy = {};
@@ -400,7 +421,7 @@ function createWorker(){
       return resp;
     }
 
-    async function executeFetchWithFallback(rawTargetUrl,baseOpts,proxyUrl,noSsl){
+    async function executeFetchWithFallback(rawTargetUrl,baseOpts,proxyUrl,noSsl,pid){
       const targetUrl=sanitizeTargetUrl(rawTargetUrl);
       let lastErr=null;
       const _isSubresource = Boolean(baseOpts && baseOpts._isSubresource);
@@ -421,8 +442,8 @@ function createWorker(){
           try{
             const primaryOpts=Object.assign({},baseOpts,{proxy:normProxy,redirect:'manual'});
             let resp=await fetchWithTimeout(()=>curl.fetch(targetUrl,primaryOpts), 5000);
-            resp=await followRedirectsWithCookies(resp,targetUrl,primaryOpts,(u,o)=>curl.fetch(u,o));
-            return await validateNonCaptchaResponse(resp, targetUrl, false, _isSubresource);
+            resp=await followRedirectsWithCookies(resp,targetUrl,primaryOpts,(u,o)=>curl.fetch(u,o),pid);
+            return await validateNonCaptchaResponse(resp, targetUrl, false, _isSubresource, false);
           }catch(err){
             lastErr=err;
           }
@@ -432,9 +453,9 @@ function createWorker(){
           const directOpts=Object.assign({},baseOpts,{redirect:'manual'});
           delete directOpts.proxy;
           delete directOpts._libcurl_http_version;
-          let resp2=await fetchWithTimeout(()=>wispCurlFetch(targetUrl,directOpts), 6000);
-          resp2=await followRedirectsWithCookies(resp2,targetUrl,directOpts,(u,o)=>wispCurlFetch(u,o));
-          return await validateNonCaptchaResponse(resp2, targetUrl, false, _isSubresource);
+          let resp2=await fetchWithTimeout(()=>wispCurlFetch(targetUrl,directOpts,pid), 7000);
+          resp2=await followRedirectsWithCookies(resp2,targetUrl,directOpts,(u,o)=>wispCurlFetch(u,o,pid),pid);
+          return await validateNonCaptchaResponse(resp2, targetUrl, false, _isSubresource, true);
         }catch(err){
           lastErr=err;
           // Auto-rotate to next healthy Wisp server if current Wisp failed/timed out
@@ -443,13 +464,13 @@ function createWorker(){
               activeWispIdx = (activeWispIdx + 1) % wispCandidates.length;
               const nextWisp = wispCandidates[activeWispIdx];
               curl.set_websocket(nextWisp);
-              httpSession = null;
+              httpSessions.clear();
               self.postMessage({t:'wisp-verified', ok:true, wisp:nextWisp});
               const rotOpts = Object.assign({}, baseOpts, {redirect:'manual'});
               delete rotOpts.proxy; delete rotOpts._libcurl_http_version;
-              let respRot = await fetchWithTimeout(()=>wispCurlFetch(targetUrl, rotOpts), 5000);
-              respRot = await followRedirectsWithCookies(respRot, targetUrl, rotOpts, (u,o)=>wispCurlFetch(u,o));
-              return await validateNonCaptchaResponse(respRot, targetUrl, false, _isSubresource);
+              let respRot = await fetchWithTimeout(()=>wispCurlFetch(targetUrl, rotOpts, pid), 6000);
+              respRot = await followRedirectsWithCookies(respRot, targetUrl, rotOpts, (u,o)=>wispCurlFetch(u,o,pid), pid);
+              return await validateNonCaptchaResponse(respRot, targetUrl, false, _isSubresource, true);
             }catch(rotErr){ lastErr = rotErr; }
           }
           // If Fastly/Cloudflare WAF blocked the Chromium Sec-CH-UA + libcurl TLS combination, retry with a clean Firefox/Gecko TLS header profile (no Sec-CH-UA mismatch)
@@ -469,9 +490,9 @@ function createWorker(){
               const retryUrl = /^https?:\/\/(?:www\.)?reddit\.com\/(?!login|register)/i.test(targetUrl)
                 ? targetUrl.replace(/^https?:\/\/(?:www\.)?reddit\.com/i, 'https://old.reddit.com')
                 : targetUrl;
-              let respFf = await fetchWithTimeout(()=>wispCurlFetch(retryUrl, ffOpts), 2800);
-              respFf = await followRedirectsWithCookies(respFf, retryUrl, ffOpts, (u,o)=>wispCurlFetch(u,o));
-              const validFf = await validateNonCaptchaResponse(respFf, targetUrl, false, _isSubresource);
+              let respFf = await fetchWithTimeout(()=>wispCurlFetch(retryUrl, ffOpts, pid), 4000);
+              respFf = await followRedirectsWithCookies(respFf, retryUrl, ffOpts, (u,o)=>wispCurlFetch(u,o,pid), pid);
+              const validFf = await validateNonCaptchaResponse(respFf, targetUrl, false, _isSubresource, true);
               validFf._finalUrl = targetUrl;
               return validFf;
             }catch(err2){
@@ -510,7 +531,7 @@ function createWorker(){
 
       // Level 4: Fast Parallel CORS relays (1500ms race) — rejects any CAPTCHA or block pages
       const hasAuthHeaders = Boolean(baseOpts && baseOpts.headers && (baseOpts.headers['Authorization'] || baseOpts.headers['authorization']));
-      if(!_isSubresource && !hasAuthHeaders && (!baseOpts.method || baseOpts.method==='GET' || baseOpts.method==='HEAD' || (isStartpage && spQuery)) && (!lastErr || lastErr.message !== 'Render clean Startpage home')){
+      if(!_isSubresource && !hasAuthHeaders && !AUTH_CHALLENGE_URL_RX.test(targetUrl) && (!baseOpts.method || baseOpts.method==='GET' || baseOpts.method==='HEAD' || (isStartpage && spQuery)) && (!lastErr || lastErr.message !== 'Render clean Startpage home')){
         const relayTarget = (isStartpage && spQuery)
           ? ('https://www.startpage.com/sp/search?query=' + encodeURIComponent(spQuery))
           : targetUrl;
@@ -679,7 +700,7 @@ function createWorker(){
             u.pathname = '/';
           }
           const isRedditLogin = /^\/(login|register|account\/login)/i.test(u.pathname);
-          const hasRedditSession = cookieJar.some(c => c && (c.name === 'reddit_session' || c.name === 'token_v2') && /reddit\.com$/i.test(c.domain || ''));
+          const hasRedditSession = getJar(pid).some(c => c && (c.name === 'reddit_session' || c.name === 'token_v2') && /reddit\.com$/i.test(c.domain || ''));
           let posts = [];
           let comments = [];
           let subTitle = u.pathname === '/' || !u.pathname ? 'r/popular' : u.pathname.replace(/^\/|\/$/g, '');
@@ -752,7 +773,7 @@ function createWorker(){
       if(m.t==='init'){
         initDonePromise = (async()=>{
         forceRelaxedSsl=m.noSsl===true;
-        if(m.cookies&&Array.isArray(m.cookies))cookieJar=m.cookies;
+        if(m.cookies&&Array.isArray(m.cookies))setJar(m.profileId||'default',m.cookies);
         if(m.customCaPem&&curl&&curl.FS){
           try{
             const caPath='/etc/ssl/certs/ca-certificates.crt';
@@ -836,9 +857,9 @@ function createWorker(){
         }
         return;
       }
-      if(m.t==='set-cookies'){cookieJar=m.cookies||[];return;}
+      if(m.t==='set-cookies'){setJar(m.profileId||'default',m.cookies||[]);return;}
       if(m.t==='abort'){const ac=controllers.get(m.id);if(ac){try{ac.abort();}catch(_){}controllers.delete(m.id);}return;}
-      if(m.t==='clear-cookies'){cookieJar=[];self.postMessage({t:'cookies-updated',cookies:cookieJar});return;}
+      if(m.t==='clear-cookies'){const _pid=m.profileId||'default';setJar(_pid,[]);self.postMessage({t:'cookies-updated',profileId:_pid,cookies:[]});return;}
 
       if(m.t==='test-proxy'){
         if(!curl){self.postMessage({t:'proxy-result',id:m.id,ok:false});return;}
@@ -925,15 +946,17 @@ function createWorker(){
             _isSubresource:Boolean(m.isSubresource)
           };
           if(m.body!==undefined&&m.body!==null&&reqMethod!=='GET'&&reqMethod!=='HEAD')opts.body=m.body;
+          const reqPid = m.profileId || 'default';
+          if(Array.isArray(m.cookieList)) setJar(reqPid, m.cookieList);
           if(m.cookies){
-            const ch=cookieHeader(m.url);
+            const ch=cookieHeader(m.url, reqPid);
             if(ch){
               opts.headers['Cookie']=opts.headers['Cookie']?(opts.headers['Cookie']+'; '+ch):ch;
             }
           }
-          const resp=await executeFetchWithFallback(m.url,opts,m.proxy,forceRelaxedSsl);
+          const resp=await executeFetchWithFallback(m.url,opts,m.proxy,forceRelaxedSsl,reqPid);
           const finalUrl=resp._finalUrl||resp.url||m.url;
-          if(m.cookies)parseRawHeadersChronologically(resp.raw_headers,resp.headers,finalUrl);
+          if(m.cookies)parseRawHeadersChronologically(resp.raw_headers,resp.headers,finalUrl,reqPid);
           const headers={};
           if(Array.isArray(resp.raw_headers)){
             for(const pair of resp.raw_headers){
@@ -1023,11 +1046,13 @@ function createWorker(){
               if(!opts.headers['Referer'])opts.headers['Referer']=m.referer||(uo.origin+'/');
             }catch(_){}
           }
-          if(m.cookies){const ch=cookieHeader(m.url);if(ch)opts.headers['Cookie']=ch;}
+          const reqPid = m.profileId || 'default';
+          if(Array.isArray(m.cookieList)) setJar(reqPid, m.cookieList);
+          if(m.cookies){const ch=cookieHeader(m.url, reqPid);if(ch)opts.headers['Cookie']=ch;}
 
-          const resp=await executeFetchWithFallback(m.url,opts,m.proxy,m.noSsl||forceRelaxedSsl);
+          const resp=await executeFetchWithFallback(m.url,opts,m.proxy,m.noSsl||forceRelaxedSsl,reqPid);
           const effectiveUrl=resp._viaRelay?m.url:(resp._finalUrl||resp.url||m.url);
-          if(m.cookies)parseSetCookie(resp.headers,effectiveUrl,resp.raw_headers);
+          if(m.cookies)parseSetCookie(resp.headers,effectiveUrl,resp.raw_headers,reqPid);
           const ctype=(resp.headers&&resp.headers.get&&resp.headers.get('content-type'))||'';
           const isBinary=/^(video|audio|image)\//i.test(ctype)||/application\/(pdf|octet-stream|zip|x-)/i.test(ctype)||m.forceBinary;
 
@@ -1096,9 +1121,19 @@ function bootEngine(urls){
       }
       if(m.t==='cookies-updated'){
         if(state.incognito)return;
-        state.cookieJar=m.cookies||[];
-        persistCookieJar();
-        renderCookies();
+        const pid = m.profileId || 'default';
+        if(window.PB && PB.Profiles){
+          PB.Profiles.setCookies(pid, m.cookies||[]);
+          PB.Profiles.renderUI();
+        }else{
+          state.cookieJar=m.cookies||[];
+          persistCookieJar();
+        }
+        if(pid === (state.activeProfileId || 'default')){
+          state.cookieJar=m.cookies||[];
+          persistCookieJar();
+          renderCookies();
+        }
         return;
       }
       if(m.t==='proxy-result'){

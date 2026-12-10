@@ -25,9 +25,16 @@ const WorkerPoolEngine = window.WorkerPoolEngine = {
           if(!m) return;
           if(m.t === 'cookies-updated'){
             if(!state.incognito){
-              state.cookieJar = m.cookies || [];
-              persistCookieJar();
-              renderCookies();
+              const pid = m.profileId || 'default';
+              if(window.PB && PB.Profiles){
+                PB.Profiles.setCookies(pid, m.cookies || []);
+                PB.Profiles.renderUI();
+              }
+              if(pid === (state.activeProfileId || 'default')){
+                state.cookieJar = m.cookies || [];
+                persistCookieJar();
+                renderCookies();
+              }
             }
             return;
           }

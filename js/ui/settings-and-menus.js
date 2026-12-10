@@ -63,6 +63,11 @@ async function handleMenuAction(action){
     case 'split-view':
       PB.SplitView.toggle();
       break;
+    case 'mark-ad': if(window.PB && PB.PageTools) PB.PageTools.startMarkAd(); break;
+    case 'read-aloud': if(window.PB && PB.PageTools) PB.PageTools.toggleReadAloud(); break;
+    case 'force-dark': if(window.PB && PB.PageTools) PB.PageTools.toggleForceDark(); break;
+    case 'translate-page': if(window.PB && PB.PageTools) PB.PageTools.translatePage(); break;
+    case 'page-resources': if(window.PB && PB.PageTools) PB.PageTools.inspectResources(); break;
     case 'cmd-palette':
       PB.Palette.open();
       break;
@@ -128,12 +133,26 @@ function hydrateSettings(){
     PB.AutoArchive.updateStatusUI();
   }
   setSwitch('#set-adblock',s.adblock);
+  setSwitch('#set-dnt',s.dnt);
+  setSwitch('#set-track-strip',s.trackingStrip!==false);
+  setSwitch('#set-clip-guard',s.clipboardGuard!==false);
+  setSwitch('#set-https-upgrade',s.httpsUpgrade!==false);
+  if($('#set-webrtc-policy')) $('#set-webrtc-policy').value = s.webrtcPolicy || 'proxy-only';
+  if($('#set-search-engine')) $('#set-search-engine').value = s.search || 'pb://deep-search?q=';
+  setSwitch('#set-gemini-on', s.geminiEnabled!==false);
+  if($('#set-gemini-key')) $('#set-gemini-key').value = store.get('s.gemini_key', '');
+  if($('#fp-active-desc') && window.PB && PB.Fingerprint && PB.Profiles){
+    $('#fp-active-desc').textContent = PB.Fingerprint.describe(PB.Profiles.getFingerprint(state.activeProfileId||'default'));
+  }
+  if(window.PB && PB.JsSandbox) PB.JsSandbox.updateStatusUI();
   setSwitch('#set-cookies',s.cookies);
   setSwitch('#set-spoof-screen', s.spoofScreen !== false);
   if($('#set-ua'))$('#set-ua').value=s.ua;
   if($('#set-wisp'))$('#set-wisp').value=s.customWisp||'wss://wisp.mercurywork.shop/';
   setSwitch('#set-clear-cache-session', s.clearCacheOnFreshSession !== false);
   if(typeof SessionHarVault !== 'undefined') SessionHarVault.renderSessionsList();
+  const devSec = document.getElementById('dev-section');
+  if(devSec) devSec.style.display = store.get('pb.dev_unlocked', false) ? 'block' : 'none';
   if($('#set-ua-preset'))$('#set-ua-preset').value=s.uaPreset;
   updateProxyDropdown();
 }
@@ -542,3 +561,85 @@ $('#bookmarks-add').onclick=async()=>{
   if(WasmDB.ready)WasmDB.syncBookmarks(state.bookmarks);
   renderBookmarks();renderBookmarksBar();updateBookmarkStar();
 };
+
+(function bindDevUnlock(){
+  const aboutRow = document.getElementById('about-browser-row');
+  const aboutSub = document.getElementById('about-browser-sub');
+  const devSec = document.getElementById('dev-section');
+  const lockBtn = document.getElementById('dev-lock-btn');
+  let taps = 0, lastTap = 0;
+  if(aboutRow){
+    aboutRow.addEventListener('click', () => {
+      const now = Date.now();
+      if(now - lastTap > 2000) taps = 0;
+      lastTap = now;
+      taps++;
+      if(store.get('pb.dev_unlocked', false)){
+        if(aboutSub) aboutSub.textContent = 'Proxy Browser · Version 16.0 (Developer mode active)';
+        return;
+      }
+      if(taps >= 5){
+        taps = 0;
+        store.set('pb.dev_unlocked', true);
+        if(devSec) devSec.style.display = 'block';
+        if(aboutSub) aboutSub.textContent = 'Proxy Browser · Version 16.0 (Developer mode unlocked)';
+        if(typeof SessionHarVault !== 'undefined') SessionHarVault.renderSessionsList();
+      }else if(taps >= 2){
+        if(aboutSub) aboutSub.textContent = `Proxy Browser · Version 16.0 (${5 - taps} more tap${5 - taps === 1 ? '' : 's'} for Developer)`;
+      }
+    });
+  }
+  if(lockBtn){
+    lockBtn.addEventListener('click', () => {
+      store.set('pb.dev_unlocked', false);
+      if(devSec) devSec.style.display = 'none';
+      if(aboutSub) aboutSub.textContent = 'Proxy Browser · Version 16.0';
+    });
+  }
+})();
+
+bindSwitch('#set-track-strip', on => { state.settings.trackingStrip = on; store.set('s.trackstrip', on); });
+bindSwitch('#set-https-upgrade', on => { state.settings.httpsUpgrade = on; store.set('s.httpsupgrade', on); });
+bindSwitch('#set-gemini-on', on => {
+  state.settings.geminiEnabled = on;
+  store.set('s.gemini_on', on);
+  const gBtn = document.getElementById('ask-gemini-btn');
+  if(gBtn) gBtn.style.display = on ? '' : 'none';
+});
+if($('#set-webrtc-policy')) $('#set-webrtc-policy').addEventListener('change', (e) => {
+  state.settings.webrtcPolicy = e.target.value;
+  store.set('s.webrtc', e.target.value);
+});
+if($('#set-search-engine')) $('#set-search-engine').addEventListener('change', (e) => {
+  state.settings.search = e.target.value;
+  store.set('s.searchengine', e.target.value);
+});
+if($('#set-gemini-key')) $('#set-gemini-key').addEventListener('change', (e) => {
+  store.set('s.gemini_key', e.target.value.trim());
+});
+if($('#set-fp-regen-btn')) $('#set-fp-regen-btn').addEventListener('click', () => {
+  const pid = (typeof state !== 'undefined' && state.activeProfileId) || 'default';
+  if(window.PB && PB.Fingerprint && PB.Fingerprint.regenerateForProfile){
+    const fp = PB.Fingerprint.regenerateForProfile(pid);
+    if($('#fp-active-desc')) $('#fp-active-desc').textContent = PB.Fingerprint.describe(fp);
+    if(PB.Profiles) PB.Profiles.renderUI();
+  }
+});
+if($('#set-sync-now-btn')) $('#set-sync-now-btn').addEventListener('click', () => {
+  if(window.PB && PB.Sync) PB.Sync.syncNow();
+});
+if($('#js-sandbox-test-btn')) $('#js-sandbox-test-btn').addEventListener('click', async () => {
+  if(!window.PB || !PB.JsSandbox) return;
+  const el = document.getElementById('js-sandbox-status');
+  try{
+    const iso = PB.JsSandbox.createIsolate({ maxHeapSizeBytes: 16 * 1024 * 1024, timeoutMs: 2000 });
+    await iso.provideNamedData('probe', { engine: 'androidx.javascriptengine', ts: Date.now() });
+    const out = await iso.evaluateJavaScriptAsync('return { ok: true, engine: namedData.probe.engine };');
+    iso.close();
+    if(el) el.textContent = 'Verified Isolate OK: ' + out;
+  }catch(err){
+    if(el) el.textContent = 'Isolate Error: ' + String(err && err.message || err);
+  }
+});
+
+bindSwitch('#set-clip-guard', on => { state.settings.clipboardGuard = on; store.set('s.clipguard', on); });

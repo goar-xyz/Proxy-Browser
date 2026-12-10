@@ -611,3 +611,77 @@ body.wv-fullscreen #bottombar{display:none !important;}
 
 #brand-pill img,#home-brand-logo{width:24px;height:24px;border-radius:6px;box-shadow:0 0 0 1px rgba(138,180,248,.45)}
 #home-brand-logo{width:64px;height:64px;border-radius:16px}
+
+#toolbar-profile-wrap{position:relative;flex-shrink:0;}
+#toolbar-profile-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 9px;
+  border-radius:999px;background:var(--surface-2);color:var(--text);font-size:12px;font-weight:500;border:1px solid var(--border);cursor:pointer;white-space:nowrap;}
+#toolbar-profile-btn:hover{border-color:var(--accent)}
+#toolbar-profile-btn .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+#toolbar-profile-dropdown{position:absolute;top:calc(100% + 6px);right:0;background:var(--surface);
+  border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);width:268px;max-height:360px;display:none;flex-direction:column;overflow:hidden;z-index:200;}
+#toolbar-profile-dropdown.on{display:flex}
+#toolbar-profile-list{flex:1;overflow-y:auto;max-height:300px;}
+@media(max-width:520px){
+  #toolbar-profile-btn{height:30px;padding:0 7px;font-size:11px;max-width:78px;overflow:hidden;}
+  #toolbar-profile-dropdown{position:fixed;top:calc(78px + var(--safe-t));left:10px;right:10px;width:auto;max-height:62dvh;}
+}
+
+/* ===================== CHROME MATERIAL YOU TAB STRIP, ASK GEMINI & POPUP WINDOW ===================== */
+#browser-main{flex:1;min-height:0;display:flex;position:relative;overflow:hidden;}
+#browser-main #viewport{flex:1;min-width:0;height:100%;}
+
+.chrome-tab{border-radius:10px 10px 0 0;margin-top:2px;font-weight:500;}
+.chrome-tab.active{background:var(--surface);border-color:transparent;box-shadow:0 -1px 4px rgba(0,0,0,.12);}
+#tabstrip{border-bottom:none;}
+#topbar{border-top-left-radius:0;border-top-right-radius:0;}
+
+#ask-gemini-btn{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:999px;
+  border:1px solid rgba(138,180,248,.35);background:linear-gradient(135deg,rgba(138,180,248,.16),rgba(197,138,249,.16));
+  color:var(--text);font:600 11.5px/1 inherit;cursor:pointer;flex-shrink:0;transition:all .15s;}
+#ask-gemini-btn:hover,#ask-gemini-btn.active{background:linear-gradient(135deg,rgba(138,180,248,.32),rgba(197,138,249,.32));border-color:var(--accent);}
+@media(max-width:520px){
+  #ask-gemini-btn{padding:0 7px;font-size:12px;}
+  #ask-gemini-btn span{display:none;}
+}
+
+#gemini-panel{width:0;overflow:hidden;background:var(--surface);border-left:0 solid var(--border);
+  display:flex;flex-direction:column;transition:width .2s ease;flex-shrink:0;z-index:120;}
+#gemini-panel.on{width:350px;border-left-width:1px;}
+.gemini-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border);}
+.gemini-title{display:flex;align-items:center;gap:7px;font:600 14px/1 inherit;color:var(--text);}
+.gemini-spark{font-size:16px;background:linear-gradient(135deg,#8ab4f8,#c58af9,#78d9ec);-webkit-background-clip:text;color:transparent;}
+.gemini-ctx-bar{padding:6px 12px;border-bottom:1px solid var(--border);background:var(--surface-2);font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gemini-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--border);}
+.gemini-chip{background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:999px;padding:4px 10px;font-size:11px;cursor:pointer;}
+.gemini-chip:hover{border-color:var(--accent);}
+#gemini-messages{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;}
+.gemini-empty{color:var(--text-2);font-size:12.5px;text-align:center;margin:auto 12px;line-height:1.5;}
+.gemini-msg{padding:9px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-width:92%;}
+.gemini-msg.user{align-self:flex-end;background:var(--accent);color:#111;font-weight:500;}
+.gemini-msg.assistant{align-self:flex-start;background:var(--surface-2);color:var(--text);border:1px solid var(--border);}
+#gemini-form{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--border);background:var(--surface);}
+#gemini-input{flex:1;min-width:0;background:var(--pill);border:1px solid var(--border);border-radius:999px;padding:8px 12px;color:var(--text);font:inherit;outline:none;}
+#gemini-input:focus{border-color:var(--accent);}
+#gemini-send-btn{width:34px;height:34px;border-radius:50%;border:none;background:var(--accent);color:#111;font-weight:700;cursor:pointer;flex-shrink:0;}
+@media(max-width:680px){
+  #gemini-panel.on{position:fixed;top:calc(44px + var(--safe-t));right:0;bottom:calc(50px + var(--safe-b));width:min(100vw,380px);z-index:680;box-shadow:-8px 0 28px rgba(0,0,0,.45);}
+}
+
+/* Chrome-Style In-Browser Popup Window */
+#pb-popup-modal{position:fixed;inset:0;background:rgba(0,0,0,.56);z-index:820;display:none;align-items:center;justify-content:center;padding:16px;}
+#pb-popup-modal.on{display:flex;}
+#pb-popup-win{width:min(540px,96vw);height:min(680px,88dvh);background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden;}
+#pb-popup-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--tabstrip);border-bottom:1px solid var(--border);flex-shrink:0;}
+.pb-popup-lock{color:var(--ok);display:flex;align-items:center;}
+.pb-popup-lock svg{width:14px;height:14px;}
+.pb-popup-meta{flex:1;min-width:0;}
+#pb-popup-title{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#pb-popup-url{font-size:10.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pb-popup-prof{font-size:10.5px;padding:2px 7px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);white-space:nowrap;}
+#pb-popup-tab-btn{background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;}
+#pb-popup-close{width:26px;height:26px;border-radius:50%;border:none;background:transparent;color:var(--text-2);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+#pb-popup-close:hover{background:var(--surface-2);color:var(--text);}
+#pb-popup-close svg{width:14px;height:14px;}
+#pb-popup-frame-host{flex:1;min-height:0;background:#fff;position:relative;}
+.pb-popup-iframe{width:100%;height:100%;border:0;display:block;}

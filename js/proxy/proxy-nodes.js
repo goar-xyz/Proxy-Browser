@@ -24,20 +24,28 @@ async function loadProxyList(){
         const allValid = rows
           .map(x => ({ x, uri: getUri(x) }))
           .filter(item => Boolean(item.uri));
-        const topTier = allValid.filter(({ x }) => {
+        const tier1 = allValid.filter(({ x }) => {
           const t = (x.ipType || '').toLowerCase();
           const isResOrMob = (t === 'residential' || t === 'mobile');
           const sc = Number(x.score || 0);
           const lat = Number(x.latencyMs || 9999);
-          return isResOrMob && sc >= 3.0 && lat <= 3000;
+          return isResOrMob && sc >= 1.5 && lat <= 4500;
         });
-        const rankedPool = (topTier.length >= 5 ? topTier : allValid.filter(({ x }) => Number(x.latencyMs || 9999) <= 3500))
+        const tier2 = tier1.length >= 25 ? tier1 : allValid.filter(({ x }) => {
+          const t = (x.ipType || '').toLowerCase();
+          const isResOrMob = (t === 'residential' || t === 'mobile');
+          const sc = Number(x.score || 0);
+          const lat = Number(x.latencyMs || 9999);
+          return isResOrMob && sc >= 0.5 && lat <= 6000;
+        });
+        const topTier = tier2.length >= 15 ? tier2 : allValid.filter(({ x }) => Number(x.latencyMs || 9999) <= 5000);
+        const rankedPool = (topTier.length ? topTier : allValid)
           .sort((a, b) =>
             (Number(b.x.score || 0) - Number(a.x.score || 0)) ||
             ((typeScore[(a.x.ipType || '').toLowerCase()] ?? 3) - (typeScore[(b.x.ipType || '').toLowerCase()] ?? 3)) ||
             ((a.x.latencyMs || 9999) - (b.x.latencyMs || 9999))
           );
-        rankedPool.slice(0, 30).forEach(({ x, uri }) => {
+        rankedPool.slice(0, 50).forEach(({ x, uri }) => {
           urls.push(uri);
           metaMap.set(uri, {
             cc: (x.countryCode || 'XX').toUpperCase(),
@@ -357,7 +365,8 @@ function updateProxyDropdown(){
   if(DOM.tpList){
     buildProxyOptionsList(DOM.tpList,()=>DOM.tpDropdown.classList.remove('on'));
     if(DOM.tpHeadStatus){
-      DOM.tpHeadStatus.textContent=`Location · ${meta.city}`;
+      const _cnt = (state.proxyList && state.proxyList.length) || 0;
+      DOM.tpHeadStatus.textContent=`Location · ${meta.city}${_cnt ? ' (' + _cnt + ' nodes)' : ''}`;
     }
   }
 }

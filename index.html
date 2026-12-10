@@ -73,7 +73,23 @@
     <input id="url" type="text" placeholder="Search or type URL" autocomplete="off" spellcheck="false" enterkeyhint="go">
     <button id="reader-btn" class="omni-btn" title="Toggle Reader View" style="display:none"><svg><use href="#i-reader"/></svg></button>
     <button id="bookmark-star-btn" class="omni-btn" title="Bookmark this tab"><svg><use href="#i-star"/></svg></button>
+    <button id="ask-gemini-btn" type="button" title="Ask Gemini about this page">✦ <span>Ask Gemini</span></button>
     <div id="omnibox-suggest"></div>
+  </div>
+
+  <!-- Multi-Login Profile Selector -->
+  <div id="toolbar-profile-wrap">
+    <button id="toolbar-profile-btn" title="Switch Container Profile">
+      <span class="dot" id="tprof-dot" style="background:#8ab4f8"></span>
+      <span id="tprof-label">Default</span>
+    </button>
+    <div id="toolbar-profile-dropdown">
+      <div class="tp-head" style="flex-wrap:wrap;gap:4px">
+        <span>Profiles (Multi-Login)</span>
+        <button id="tprof-add-btn" type="button">+ New Profile</button>
+      </div>
+      <div id="toolbar-profile-list"></div>
+    </div>
   </div>
 
   <!-- Country & Geo-Location Selector -->
@@ -126,7 +142,51 @@
   </div>
 </div>
 
-<div id="viewport"></div>
+<div id="browser-main">
+  <div id="viewport"></div>
+  <aside id="gemini-panel" aria-label="Ask Gemini Side Panel">
+    <div class="gemini-head">
+      <div class="gemini-title"><span class="gemini-spark">✦</span><span>Gemini</span></div>
+      <div style="display:flex;gap:4px;align-items:center">
+        <button id="gemini-clear-btn" class="omni-btn" type="button" title="Clear chat"><svg><use href="#i-trash"/></svg></button>
+        <button id="gemini-close-btn" class="omni-btn" type="button" title="Close Gemini"><svg><use href="#i-close"/></svg></button>
+      </div>
+    </div>
+    <div class="gemini-ctx-bar">
+      <span id="gemini-page-chip">Ready · Ask anything</span>
+    </div>
+    <div class="gemini-chips">
+      <button type="button" class="gemini-chip" data-prompt="Summarize this page in 4 clear bullet points.">Summarize</button>
+      <button type="button" class="gemini-chip" data-prompt="What are the key takeaways and important links on this page?">Key Points</button>
+      <button type="button" class="gemini-chip" data-prompt="Explain the main topic of this page simply.">Explain</button>
+      <button type="button" class="gemini-chip" data-prompt="Check this page for security, privacy, or suspicious claims.">Safety Check</button>
+    </div>
+    <div id="gemini-messages">
+      <div id="gemini-empty" class="gemini-empty">Ask Gemini to summarize this page, explain concepts, or check links.</div>
+    </div>
+    <form id="gemini-form">
+      <input id="gemini-input" type="text" placeholder="Ask Gemini about this page…" autocomplete="off">
+      <button type="submit" id="gemini-send-btn" title="Send">↑</button>
+    </form>
+  </aside>
+</div>
+
+<!-- Chrome-Style In-Browser Popup Window -->
+<div id="pb-popup-modal" role="dialog" aria-label="Popup Window">
+  <div id="pb-popup-win">
+    <div id="pb-popup-bar">
+      <span class="pb-popup-lock"><svg><use href="#i-lock"/></svg></span>
+      <div class="pb-popup-meta">
+        <div id="pb-popup-title">Popup Window</div>
+        <div id="pb-popup-url">about:blank</div>
+      </div>
+      <span id="pb-popup-profile" class="pb-popup-prof">👤 Default</span>
+      <button id="pb-popup-tab-btn" type="button" title="Open as Tab">↗ Tab</button>
+      <button id="pb-popup-close" type="button" title="Close Popup"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="pb-popup-frame-host"></div>
+  </div>
+</div>
 
 <div id="bottombar">
   <button id="nav-back" title="Back" disabled><svg><use href="#i-back"/></svg></button>
@@ -171,6 +231,11 @@
     <button class="menu-item" data-action="print-page"><span class="icon"><svg><use href="#i-share"/></svg></span>Print page</button>
     <button class="menu-item" data-action="search-selection"><span class="icon"><svg><use href="#i-search"/></svg></span>Search selected text</button>
     <button class="menu-item" data-action="split-view"><span class="icon"><svg><use href="#i-tabs"/></svg></span>Split View (Side-by-Side)<span class="badge-right" id="split-check"></span></button>
+    <button class="menu-item" data-action="mark-ad"><span class="icon"><svg><use href="#i-shield"/></svg></span>Block Element (Mark Ad)</button>
+    <button class="menu-item" data-action="read-aloud"><span class="icon"><svg><use href="#i-video"/></svg></span>Read Aloud (TTS)<span class="badge-right" id="tts-check"></span></button>
+    <button class="menu-item" data-action="force-dark"><span class="icon"><svg><use href="#i-desktop"/></svg></span>Force Dark Page</button>
+    <button class="menu-item" data-action="translate-page"><span class="icon"><svg><use href="#i-globe"/></svg></span>Translate Page</button>
+    <button class="menu-item" data-action="page-resources"><span class="icon"><svg><use href="#i-code"/></svg></span>Page Resources</button>
     <button class="menu-item" data-action="cmd-palette"><span class="icon"><svg><use href="#i-search"/></svg></span>Command Palette<span class="badge-right">Ctrl+K</span></button>
     <div class="menu-divider"></div>
     <button class="menu-item" data-action="settings"><span class="icon"><svg><use href="#i-settings"/></svg></span>Settings</button>
@@ -296,7 +361,27 @@
       </div>
     </div>
     <div class="section">
-      <h3>Privacy &amp; Debugging</h3>
+      <h3>Privacy &amp; Security</h3>
+      <div class="row">
+        <div class="label"><div class="label-title">Tracking Parameter Stripper</div><div class="label-sub">Strips utm_*, fbclid, gclid, and tracking query tokens</div></div>
+        <div class="switch on" id="set-track-strip"></div>
+      </div>
+      <div class="row">
+        <div class="label"><div class="label-title">Clipboard Hijack Guard</div><div class="label-sub">Blocks websites from silently overwriting your clipboard without a user selection</div></div>
+        <div class="switch on" id="set-clip-guard"></div>
+      </div>
+      <div class="row">
+        <div class="label"><div class="label-title">HTTPS-First Mode</div><div class="label-sub">Upgrades plain HTTP requests to encrypted HTTPS when possible</div></div>
+        <div class="switch on" id="set-https-upgrade"></div>
+      </div>
+      <div class="row">
+        <div class="label"><div class="label-title">WebRTC Leak Policy</div><div class="label-sub">Prevents local/public IP leaks behind proxy tunnels</div></div>
+        <select id="set-webrtc-policy">
+          <option value="proxy-only">Proxy Relay Only (Recommended)</option>
+          <option value="disabled">Disable WebRTC</option>
+          <option value="public-stun">Public STUN (No LAN IPs)</option>
+        </select>
+      </div>
       <div class="row">
         <div class="label"><div class="label-title">Adblocker</div><div class="label-sub">Blocks ad and tracker networks</div></div>
         <div class="switch" id="set-adblock"></div>
@@ -334,36 +419,59 @@
       <div class="row">
         <div class="label">
           <div class="label-title">Browser Sync Mode</div>
-          <div class="label-sub" id="sync-status-sub">Live cross-window sync via BroadcastChannel + Web Share export</div>
+          <div class="label-sub" id="sync-status-sub">Live cross-window sync (Profiles, Tabs, Bookmarks, Cookies)</div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <div class="switch on" id="set-sync-mode"></div>
+          <button class="btn btn-sm" id="set-sync-now-btn" type="button">Sync Now</button>
           <button class="btn btn-sm" id="sync-share-btn" type="button">Share Sync</button>
         </div>
+      </div>
+      <div class="row">
+        <div class="label">
+          <div class="label-title">Unique Profile Fingerprint</div>
+          <div class="label-sub" id="fp-active-desc">Coherent Canvas, WebGL, Audio &amp; Hardware identity</div>
+        </div>
+        <button class="btn btn-sm" id="set-fp-regen-btn" type="button">🎲 Regenerate</button>
+      </div>
+      <div class="row">
+        <div class="label">
+          <div class="label-title">Chromium js_sandbox Isolate</div>
+          <div class="label-sub" id="js-sandbox-status">Active (V8 Worker Sandbox)</div>
+        </div>
+        <button class="btn btn-sm" id="js-sandbox-test-btn" type="button">Test Isolate</button>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Search &amp; Ask Gemini</h3>
+      <div class="row">
+        <div class="label"><div class="label-title">Default Search Engine</div><div class="label-sub">Used by the omnibox and new tab search bar</div></div>
+        <select id="set-search-engine">
+          <option value="pb://deep-search?q=">Deep Search (Built-in)</option>
+          <option value="https://www.google.com/search?q=">Google</option>
+          <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
+          <option value="https://www.startpage.com/sp/search?query=">Startpage</option>
+          <option value="https://search.brave.com/search?q=">Brave Search</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="label"><div class="label-title">Ask Gemini Side Panel</div><div class="label-sub">Show Chrome-style Ask Gemini button in the omnibox</div></div>
+        <div class="switch on" id="set-gemini-on"></div>
+      </div>
+      <div class="row">
+        <div class="label"><div class="label-title">Gemini API Key (Optional)</div><div class="label-sub">Uses keyless fallback when blank</div></div>
+        <input type="password" id="set-gemini-key" placeholder="AIza… (optional)" style="width:170px">
       </div>
     </div>
 <div class="section">
       <h3>Data</h3>
       <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div class="label">
-            <div class="label-title">Session &amp; Full HAR 1.2 Vault</div>
-            <div class="label-sub" id="session-persist-status">Active Session UUID: initializing…</div>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="btn primary btn-sm" id="session-har-download-btn" type="button">Download .HAR</button>
-            <button class="btn btn-sm" id="session-export-btn" type="button">Save Snapshot</button>
-            <button class="btn btn-sm" id="session-import-btn" type="button">Load Session / .HAR</button>
-            <input type="file" id="session-file-input" accept=".har,.json" style="display:none">
-          </div>
-        </div>
-                <div style="display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;margin-top:4px">
+        <div style="display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;margin-top:4px">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <div>
               <div style="font-size:12.5px;font-weight:600;color:var(--text)">Encrypted Resumable Cloud Sessions (AES-256-GCM)</div>
               <div style="font-size:11px;color:var(--text-2)" id="s3-status-sub">Detecting Vercel Encrypted Vault / S3 backend…</div>
             </div>
-            <button class="btn btn-sm" id="export-all-sessions-zip-btn" type="button">Export All (ZIP)</button>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
             <input type="text" id="s3-session-id" placeholder="Session ID" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:11.5px ui-monospace,monospace">
@@ -384,7 +492,6 @@
             </div>
           </details>
         </div>
-        <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;padding-top:4px"></div>
       </div>
 
       <div class="row"><div class="label"><div class="label-title">Downloads</div></div><button class="btn btn-sm" id="manage-downloads">Manage</button></div>
@@ -394,9 +501,32 @@
       <div class="row"><div class="label"><div class="label-title">Browser Cache</div><div class="label-sub" id="cache-status-sub">Cleared automatically on every fresh session</div></div><button class="btn btn-sm" id="set-clear-cache" type="button">Clear Cache</button></div>
       <div class="row"><div class="label"><div class="label-title">Clear all data</div></div><button class="btn danger btn-sm" id="set-clear">Clear</button></div>
     </div>
+    <div class="section" id="dev-section" style="display:none">
+      <h3>Developer</h3>
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="label">
+            <div class="label-title">Session &amp; Full HAR 1.2 Vault</div>
+            <div class="label-sub" id="session-persist-status">Active Session UUID: initializing…</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn primary btn-sm" id="session-har-download-btn" type="button">Download .HAR</button>
+            <button class="btn btn-sm" id="session-export-btn" type="button">Save Snapshot</button>
+            <button class="btn btn-sm" id="session-import-btn" type="button">Load Session / .HAR</button>
+            <button class="btn btn-sm" id="export-all-sessions-zip-btn" type="button">Export All (ZIP)</button>
+            <input type="file" id="session-file-input" accept=".har,.json" style="display:none">
+          </div>
+        </div>
+        <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;padding-top:4px"></div>
+      </div>
+      <div class="row">
+        <div class="label"><div class="label-title">Hide Developer Section</div><div class="label-sub">Tap About Browser 5 times to unlock again</div></div>
+        <button class="btn btn-sm" id="dev-lock-btn" type="button">Hide</button>
+      </div>
+    </div>
     <div class="section">
       <h3>About</h3>
-      <div class="row"><div class="label"><div class="label-title">Proxy Browser</div><div class="label-sub">Version 16.0</div></div></div>
+      <div class="row" id="about-browser-row" style="cursor:pointer;user-select:none"><div class="label"><div class="label-title">About Browser</div><div class="label-sub" id="about-browser-sub">Proxy Browser · Version 16.0</div></div></div>
     </div>
   </div>
 </div>
@@ -732,6 +862,7 @@
   <script src="./js/core/pb-registry.js"></script>
   <script src="./js/modules/crypto.js"></script>
   <script src="./js/modules/fingerprint.js"></script>
+  <script src="./js/modules/profiles.js"></script>
   <script src="./js/modules/virtual-auth.js"></script>
   <script src="./js/modules/gecko-components.js"></script>
   <script src="./js/modules/webgpu.js"></script>
@@ -760,6 +891,10 @@
   <script src="./js/browser/cache-eruda.js"></script>
   <script src="./js/browser/pwa-android.js"></script>
   <script src="./js/browser/self-healing.js"></script>
+  <script src="./js/modules/js-sandbox.js"></script>
+  <script src="./js/modules/popup-manager.js"></script>
+  <script src="./js/modules/ask-gemini.js"></script>
+  <script src="./js/modules/page-tools.js"></script>
   <script src="./js/boot.js"></script>
 
 </body>
