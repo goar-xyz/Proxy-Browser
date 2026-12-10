@@ -27,7 +27,6 @@ PB.register('Palette', {
     const cmds = [
       { label: 'New Tab', tag: 'Action', run: () => newTab() },
       { label: 'Toggle Split View (Side-by-Side Tabs)', tag: 'Layout', run: () => PB.SplitView.toggle() },
-      { label: 'Toggle Eruda DevTools', tag: 'DevTools', run: () => { state.settings.eruda = !state.settings.eruda; store.set('s.eruda', state.settings.eruda); HostErudaDebugger.sync(); } },
       { label: 'Toggle Dark / Light Theme', tag: 'Appearance', run: () => { state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark'; store.set('s.theme', state.settings.theme); applyTheme(); PB.Sync.broadcast('theme', state.settings.theme); } },
       { label: 'Toggle Incognito Mode', tag: 'Privacy', run: () => { state.incognito = !state.incognito; applyTheme(); } },
       { label: 'Share / Export Browser Sync Snapshot', tag: 'Sync', run: () => PB.Sync.shareSyncSnapshot() },

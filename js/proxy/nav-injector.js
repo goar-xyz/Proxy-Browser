@@ -1210,18 +1210,44 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
     var eq=p.indexOf('=');
     if(eq>0)_cookieMap[p.slice(0,eq).trim()]=p.slice(eq+1).trim();
   });
+  function _applyCookieWrite(rawStr){
+    var segs=String(rawStr||'').split(';').map(function(s){return s.trim();});
+    var nv=segs[0]||'';
+    var eq=nv.indexOf('=');
+    if(eq<=0)return null;
+    var k=nv.slice(0,eq).trim(),v=nv.slice(eq+1).trim();
+    if(!k)return null;
+    var isDelete=false, cPath='/';
+    for(var i=1;i<segs.length;i++){
+      var attr=segs[i], low=attr.toLowerCase();
+      if(low.indexOf('max-age=')===0){
+        var ma=parseInt(attr.slice(8).trim(),10);
+        if(!isNaN(ma)&&ma<=0)isDelete=true;
+      }else if(low.indexOf('expires=')===0){
+        var exp=new Date(attr.slice(8).trim().replace(/(\d{1,2})-([A-Za-z]{3})-(\d{4})/g,'$1 $2 $3'));
+        if(!isNaN(exp.getTime())&&exp.getTime()<=Date.now())isDelete=true;
+      }else if(low.indexOf('path=')===0){
+        cPath=attr.slice(5).trim()||'/';
+      }
+    }
+    if(v.toLowerCase()==='deleted')isDelete=true;
+    var curPath='/';
+    try{curPath=new URL(BASE_URL).pathname||'/';}catch(_){}
+    var pathOk=(cPath==='/'||curPath===cPath||curPath.indexOf(cPath.endsWith('/')?cPath:cPath+'/')===0);
+    if(isDelete){
+      delete _cookieMap[k];
+    }else if(pathOk){
+      _cookieMap[k]=v;
+    }
+    post({type:'cookie-write',url:BASE_URL,raw:String(rawStr)});
+    return {name:k,value:v,deleted:isDelete};
+  }
   var cookieDesc={
     get:function(){
       return Object.keys(_cookieMap).map(function(k){return k+'='+_cookieMap[k];}).join('; ');
     },
     set:function(val){
-      var raw=String(val||'').split(';')[0].trim();
-      var eq=raw.indexOf('=');
-      if(eq>0){
-        var k=raw.slice(0,eq).trim(),v=raw.slice(eq+1).trim();
-        _cookieMap[k]=v;
-        post({type:'cookie-write',url:BASE_URL,raw:String(val)});
-      }
+      _applyCookieWrite(val);
     },
     configurable:true
   };
@@ -1247,7 +1273,13 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
         var k=typeof nameOrObj==='string'?nameOrObj:(nameOrObj&&nameOrObj.name);
         var v=typeof nameOrObj==='string'?String(val??''):String((nameOrObj&&nameOrObj.value)??'');
         if(k){
-          document.cookie=k+'='+v+'; path=/';
+          var attrs=['path='+((nameOrObj&&typeof nameOrObj==='object'&&nameOrObj.path)||'/')];
+          if(nameOrObj&&typeof nameOrObj==='object'){
+            if(nameOrObj.domain)attrs.push('domain='+nameOrObj.domain);
+            if(nameOrObj.expires)attrs.push('expires='+new Date(nameOrObj.expires).toUTCString());
+            if(nameOrObj.sameSite)attrs.push('SameSite='+nameOrObj.sameSite);
+          }
+          document.cookie=k+'='+v+'; '+attrs.join('; ');
           var ev={type:'change',changed:[{name:k,value:v}],deleted:[]};
           if(typeof virtualCookieStore.onchange==='function')try{virtualCookieStore.onchange(ev);}catch(_){}
           _csListeners.forEach(function(fn){try{fn(ev);}catch(_){}});
@@ -1256,11 +1288,15 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
       },
       delete:function(nameOrOpts){
         var k=typeof nameOrOpts==='string'?nameOrOpts:(nameOrOpts&&nameOrOpts.name);
-        if(k&&Object.prototype.hasOwnProperty.call(_cookieMap,k)){
-          delete _cookieMap[k];
-          var ev={type:'change',changed:[],deleted:[{name:k}]};
-          if(typeof virtualCookieStore.onchange==='function')try{virtualCookieStore.onchange(ev);}catch(_){}
-          _csListeners.forEach(function(fn){try{fn(ev);}catch(_){}});
+        var p=(nameOrOpts&&typeof nameOrOpts==='object'&&nameOrOpts.path)||'/';
+        if(k){
+          var existed=Object.prototype.hasOwnProperty.call(_cookieMap,k);
+          document.cookie=k+'=; path='+p+'; Max-Age=0';
+          if(existed){
+            var ev={type:'change',changed:[],deleted:[{name:k}]};
+            if(typeof virtualCookieStore.onchange==='function')try{virtualCookieStore.onchange(ev);}catch(_){}
+            _csListeners.forEach(function(fn){try{fn(ev);}catch(_){}});
+          }
         }
         return Promise.resolve();
       },
@@ -2003,7 +2039,7 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
     function loadAndRewriteDynamicScript(scEl, resolvedUrl){
       if(!scEl || !resolvedUrl || !/^https?:\/\//i.test(resolvedUrl)) return;
       if(/(?:^|\/)webui\.js(?:\?.*)?$/i.test(resolvedUrl)){ setTimeout(function(){ if(typeof scEl.onload==='function') scEl.onload(new Event('load')); scEl.dispatchEvent(new Event('load')); }, 0); return; }
-      if(/eruda|sql-wasm|hls\.min\.js|libcurl/i.test(resolvedUrl)){
+      if(/sql-wasm|hls\.min\.js|libcurl/i.test(resolvedUrl)){
         if(_scriptSrcDesc && _scriptSrcDesc.set) _scriptSrcDesc.set.call(scEl, resolvedUrl);
         return;
       }
@@ -2535,7 +2571,7 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
       if(!raw || typeof raw !== 'string') return false;
       const s = raw.trim();
       if(!s || /^(blob:|data:|javascript:|about:)/i.test(s)) return false;
-      if(/eruda|sql-wasm|hls\.min\.js|libcurl|scramjet/i.test(s)) return false;
+      if(/sql-wasm|hls\.min\.js|libcurl|scramjet/i.test(s)) return false;
       return true;
     };
     const _loadProxiedScript = function(el, rawSrc){
@@ -3121,7 +3157,6 @@ function makeNavInject(baseUrl,effectiveBaseHref,profileId){
     JSON.stringify(wispUrl)+');'+endScript;
 }
 
-const ERUDA_INJECT=`<script>(function(){if(window.__erudaMounted||document.getElementById('__eruda_script'))return;window.__erudaMounted=true;var s=document.createElement('script');s.id='__eruda_script';s.src="${ENGINE.erudaCdn}";s.onload=function(){try{if(window.eruda&&!window.eruda._isInit){window.eruda.init();window.eruda._isInit=true;}}catch(e){}};(document.head||document.documentElement).appendChild(s);})();<\/script>`;
 
 const ADBLOCK_CSS_INJECT=`<style id="__flaw_adblock_css">
 [class*="ad-"], [id*="ad-"], [class*="ads-"], [id*="ads-"],
@@ -3178,7 +3213,6 @@ async function preparePageHtml(fullText, validBase, profileId){
   const effectiveBase = extractEffectiveBaseHref(htmlToProcess, validBase);
 
   const isAdHost = (u) => {
-    if(!state.settings.adblock) return false;
     try{
       const h = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
       for(const ad of AD_DOMAINS){ if(h === ad || h.endsWith('.' + ad)) return true; }
@@ -3197,7 +3231,7 @@ async function preparePageHtml(fullText, validBase, profileId){
     while((m = scriptRx.exec(htmlToProcess)) !== null){
       const rawSrc = (m[2] || m[3] || '').trim().replace(/&amp;/gi, '&');
       if(!rawSrc || /^(data:|blob:|javascript:|about:)/i.test(rawSrc)) continue;
-      if(/eruda|sql-wasm|hls\.min\.js|libcurl|webui\.js/i.test(rawSrc)) continue;
+      if(/sql-wasm|hls\.min\.js|libcurl|webui\.js/i.test(rawSrc)) continue;
       try{
         const absUrl = new URL(rawSrc, effectiveBase).href;
         if(/^https?:/i.test(absUrl) && !isAdHost(absUrl) && !_scriptBlobCache.has(absUrl) && scriptUrls.size < 24){
@@ -3295,7 +3329,7 @@ async function preparePageHtml(fullText, validBase, profileId){
       if(/(?:^|\/)webui\.js(?:\?.*)?$/i.test(rawSrc)){
         return '<script data-orig-src="webui.js">window.webui=window.webui||(window.top&&window.top.WebUIEngine?window.top.WebUIEngine.createBridge(window,false):{});<\/script>';
       }
-      if(/eruda|sql-wasm|hls\.min\.js|libcurl/i.test(rawSrc)) return fullMatch;
+      if(/sql-wasm|hls\.min\.js|libcurl/i.test(rawSrc)) return fullMatch;
       let absUrl = '';
       try{ absUrl = new URL(rawSrc, effectiveBase).href; }catch(_){}
       if(!absUrl || !/^https?:/i.test(absUrl)) return fullMatch;
@@ -3334,8 +3368,7 @@ function processHead(headPart,baseUrl,profileId){
     .replace(/<base\b[^>]*>/gi,'');
 
   let inject='<base href="'+escapeAttr(effectiveBaseHref)+'"><meta name="referrer" content="no-referrer">'+makeNavInject(baseUrl,effectiveBaseHref,profileId);
-  if(state.settings.eruda)inject+=ERUDA_INJECT;
-  if(state.settings.adblock){
+  {
     inject+=ADBLOCK_CSS_INJECT;
     try{
       if(window.PB && PB.PageTools){
@@ -3360,7 +3393,7 @@ function processHead(headPart,baseUrl,profileId){
     }
   }catch(_){}
 
-  if(state.settings.adblock){
+  {
     headPart=headPart.replace(/<(script|iframe|img|link|object|embed)\b[^>]*(src|href)=["']([^"']*)["'][^>]*>/gi,(m,tag,attr,url)=>{
       try{
         const host=new URL(url,baseUrl).hostname.toLowerCase().replace(/^www\./,'');

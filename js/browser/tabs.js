@@ -25,7 +25,6 @@ class Tab{
 
     this.iframe.addEventListener('load',()=>{
       if(this.mediaMode)return;
-      try{ if(typeof HostErudaDebugger !== 'undefined') HostErudaDebugger.syncForTab(this); }catch(_){}
       let escaped=false;
       try{escaped=!this.iframe.contentDocument;}catch(e){escaped=true;}
       if(escaped&&this.url&&this.url!=='about:blank'){
@@ -126,10 +125,10 @@ class Tab{
       referer:(this.history[this.histIdx-1]&&this.history[this.histIdx-1].url)||'',
       profileId:this.profileId||'default',
       cookieList:(window.PB&&PB.Profiles)?PB.Profiles.getCookies(this.profileId):state.cookieJar,
-      cookies:state.settings.cookies,
+      cookies:true,
       dnt:state.settings.dnt,
-      adblock:state.settings.adblock,
-      adDomains:state.settings.adblock?Array.from(AD_DOMAINS):[]
+      adblock:true,
+      adDomains:Array.from(AD_DOMAINS)
     });
   }
   showEmbedPlayerPage(embedUrl,origUrl){

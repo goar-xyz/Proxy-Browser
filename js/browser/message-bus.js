@@ -213,22 +213,68 @@ window.addEventListener('message',async(e)=>{
   }
   if(d.type==='cookie-write'&&d.url&&d.raw&&!state.incognito){
     try{
-      const host=new URL(d.url).hostname;
+      const u=new URL(d.url);
+      const host=u.hostname.toLowerCase();
       const parts=String(d.raw).split(';').map(s=>s.trim());
       const eq=parts[0].indexOf('=');
       if(eq>0){
         const name=parts[0].slice(0,eq).trim(),value=parts[0].slice(eq+1).trim();
-        let jar = (window.PB && PB.Profiles) ? PB.Profiles.getCookies(_tabProfileId) : state.cookieJar;
-        jar=jar.filter(c=>!(c.domain===host&&c.name===name));
-        jar.push({domain:host,name,value,path:'/',expires:null,httpOnly:false,secure:true,sameSite:'Lax'});
-        if(window.PB && PB.Profiles){
-          PB.Profiles.setCookies(_tabProfileId, jar);
-        }else{
-          state.cookieJar=jar;
-          store.set('cj',jar);
+        if(name){
+          const now=Date.now();
+          let domain=host,hostOnly=true,path='/',expires=null,maxAge=null,httpOnly=false,secure=u.protocol==='https:',sameSite='Lax';
+          for(let i=1;i<parts.length;i++){
+            const attr=parts[i],low=attr.toLowerCase();
+            if(low.startsWith('domain=')){
+              const rawDom=attr.slice(7).trim().toLowerCase().replace(/^\./,'');
+              if(rawDom&&(host===rawDom||host.endsWith('.'+rawDom))){domain=rawDom;hostOnly=false;}
+            }else if(low.startsWith('path=')){
+              path=attr.slice(5).trim()||'/';
+            }else if(low.startsWith('expires=')){
+              const expStr=attr.slice(8).trim().replace(/(\d{1,2})-([A-Za-z]{3})-(\d{4})/g,'$1 $2 $3');
+              const dt=new Date(expStr);
+              if(!isNaN(dt.getTime()))expires=dt.getTime();
+            }else if(low.startsWith('max-age=')){
+              const ma=parseInt(attr.slice(8).trim(),10);
+              if(!isNaN(ma)){maxAge=ma;expires=now+ma*1000;}
+            }else if(low==='httponly'){
+              httpOnly=true;
+            }else if(low==='secure'){
+              secure=true;
+            }else if(low.startsWith('samesite=')){
+              const ss=attr.slice(9).trim();
+              if(ss)sameSite=ss;
+            }
+          }
+          if(name.startsWith('__Host-')){hostOnly=true;domain=host;path='/';secure=true;}
+          else if(name.startsWith('__Secure-')){secure=true;}
+          let jar=(window.PB&&PB.Profiles)?PB.Profiles.getCookies(_tabProfileId):state.cookieJar;
+          jar=jar.filter(c=>{
+            const cDom=(c.domain||'').toLowerCase().replace(/^\./,'');
+            return !(cDom===domain&&c.name===name&&(c.path||'/')===path);
+          });
+          const shouldDelete=(maxAge!==null&&maxAge<=0)||(expires!==null&&expires<=now)||value.toLowerCase()==='deleted';
+          if(shouldDelete){
+            jar=jar.filter(c=>{
+              const cDom=(c.domain||'').toLowerCase().replace(/^\./,'');
+              return !(c.name===name&&(host===cDom||host.endsWith('.'+cDom))&&((c.path||'/')===path||path==='/'));
+            });
+          }else{
+            jar.push({domain,hostOnly,name,value,path,expires,httpOnly,secure,sameSite});
+          }
+          if(window.PB&&PB.Profiles){
+            PB.Profiles.setCookies(_tabProfileId,jar);
+          }else{
+            state.cookieJar=jar;
+            store.set('cj',jar);
+          }
+          if(_tabProfileId==='default'&&WasmDB.ready)WasmDB.syncCookies(jar);
+          if(typeof WorkerPoolEngine!=='undefined'&&WorkerPoolEngine.broadcastToPool){
+            WorkerPoolEngine.broadcastToPool({t:'set-cookies',profileId:_tabProfileId,cookies:jar});
+          }else if(state.worker){
+            state.worker.postMessage({t:'set-cookies',profileId:_tabProfileId,cookies:jar});
+          }
+          if(window.PB&&PB.Sync&&PB.Sync.enabled)PB.Sync.broadcast('cookies',{profileId:_tabProfileId,cookies:jar});
         }
-        if(_tabProfileId==='default'&&WasmDB.ready)WasmDB.syncCookies(jar);
-        if(state.worker)state.worker.postMessage({t:'set-cookies',profileId:_tabProfileId,cookies:jar});
       }
     }catch(_){}
   }

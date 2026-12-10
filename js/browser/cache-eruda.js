@@ -66,7 +66,7 @@ const FreshSessionCacheEngine = window.FreshSessionCacheEngine = {
         }
       }catch(_){ isFresh = true; }
 
-      if(isFresh && state.settings.clearCacheOnFreshSession !== false){
+      if(isFresh){
         this.clearedOnBoot = true;
         this.clearCache({ isFreshSession: true });
       }
@@ -109,51 +109,4 @@ $('#session-file-input').onchange = (e) => {
     e.target.value = '';
   };
   r.readAsText(file);
-};
-
-/* ===================== NORMAL ERUDA INJECTOR (SITE IFRAME ONLY, NO HOST OVERLAY) ===================== */
-const HostErudaDebugger = window.HostErudaDebugger = {
-  syncForTab(tab){
-    if(!tab || !tab.iframe || !tab.iframe.contentWindow || !tab.iframe.contentDocument) return;
-    if(!tab.url || tab.url === 'about:blank') return;
-    try{
-      const iWin = tab.iframe.contentWindow;
-      const iDoc = tab.iframe.contentDocument;
-      if(state.settings.eruda){
-        if(iWin.eruda && typeof iWin.eruda.init === 'function'){
-          if(!iWin.eruda._isInit){
-            iWin.eruda.init();
-            iWin.eruda._isInit = true;
-          }
-        }else if(!iWin.__erudaMounted && !iDoc.getElementById('__eruda_script')){
-          iWin.__erudaMounted = true;
-          const s = iDoc.createElement('script');
-          s.id = '__eruda_script';
-          s.src = (typeof ENGINE !== 'undefined' && ENGINE.erudaCdn) ? ENGINE.erudaCdn : 'https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.js';
-          s.onload = () => {
-            try{
-              if(iWin.eruda && !iWin.eruda._isInit){
-                iWin.eruda.init();
-                iWin.eruda._isInit = true;
-              }
-            }catch(_){}
-          };
-          (iDoc.head || iDoc.documentElement).appendChild(s);
-        }
-      }else{
-        if(iWin.eruda && typeof iWin.eruda.destroy === 'function' && iWin.eruda._isInit){
-          try{ iWin.eruda.destroy(); }catch(_){}
-          iWin.eruda._isInit = false;
-        }
-        iWin.__erudaMounted = false;
-        const oldScript = iDoc.getElementById('__eruda_script');
-        if(oldScript) try{ oldScript.remove(); }catch(_){}
-      }
-    }catch(_){}
-  },
-  sync(){
-    if(state && state.tabs){
-      state.tabs.forEach(tab => this.syncForTab(tab));
-    }
-  }
 };

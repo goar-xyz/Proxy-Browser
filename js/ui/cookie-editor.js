@@ -119,7 +119,12 @@ function persistCookieJar(){
     store.set('cj', state.cookieJar);
   }
   if(pid === 'default' && WasmDB.ready) WasmDB.syncCookies(state.cookieJar);
-  if(state.worker) state.worker.postMessage({t:'set-cookies', profileId:pid, cookies:state.cookieJar});
+  if(typeof WorkerPoolEngine !== 'undefined' && WorkerPoolEngine.broadcastToPool){
+    WorkerPoolEngine.broadcastToPool({t:'set-cookies', profileId:pid, cookies:state.cookieJar});
+  }else if(state.worker){
+    state.worker.postMessage({t:'set-cookies', profileId:pid, cookies:state.cookieJar});
+  }
+  if(window.PB && PB.Sync && PB.Sync.enabled) PB.Sync.broadcast('cookies', { profileId: pid, cookies: state.cookieJar });
   for(const t of state.tabs.values()){
     if((t.profileId||'default') === pid && t.iframe && t.iframe.contentWindow && t.url && /^https?:/i.test(t.url)){
       try{
@@ -152,7 +157,7 @@ function getFilteredCookies(){
   });
 }
 
-function openCookies(){ renderCookies(); DOM.cookiesPage.classList.add('on'); }
+function openCookies(){ const pid = (state && state.activeProfileId) || 'default'; if(window.PB && PB.Profiles){ state.cookieJar = PB.Profiles.getCookies(pid); } renderCookies(); DOM.cookiesPage.classList.add('on'); }
 function closeCookies(){ DOM.cookiesPage.classList.remove('on'); }
 
 function renderCookies(openKey = null){
@@ -255,7 +260,8 @@ $('#cookies-clear').onclick = async () => {
   if(!ok) return;
   state.cookieJar = [];
   persistCookieJar();
-  if(typeof WorkerPoolEngine!=='undefined'&&WorkerPoolEngine.broadcastToPool) WorkerPoolEngine.broadcastToPool({t:'clear-cookies'}); else if(state.worker) state.worker.postMessage({t:'clear-cookies'});
+  const pid = (state && state.activeProfileId) || 'default';
+  if(typeof WorkerPoolEngine!=='undefined'&&WorkerPoolEngine.broadcastToPool) WorkerPoolEngine.broadcastToPool({t:'clear-cookies', profileId: pid}); else if(state.worker) state.worker.postMessage({t:'clear-cookies', profileId: pid});
   renderCookies();
 };
 

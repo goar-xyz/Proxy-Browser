@@ -150,7 +150,6 @@ async function init(){
   DeepSearchEngine.init();
   PWAEngine.init();
   AndroidPWAEngine.init();
-  HostErudaDebugger.sync();
   SelfHealingSupervisor.start();
   bootEngine(getWispList());
   WorkerPoolEngine.init();

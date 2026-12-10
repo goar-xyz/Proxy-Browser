@@ -103,7 +103,7 @@ function createWorker(){
           if(rawHeaders.getSetCookie&&typeof rawHeaders.getSetCookie==='function')raws=rawHeaders.getSetCookie();
           else if(rawHeaders.get){
             const j=rawHeaders.get('set-cookie');
-            if(j)raws=j.split(/,(?=\s*[A-Za-z0-9_\-]+=)/);
+            if(j)raws=j.split(/,(?=\s*[^;=,\s]+=)/);
           }
         }
         if(!raws.length)return;
@@ -140,6 +140,8 @@ function createWorker(){
             hostOnly=true;
             domain=host;
             path='/';
+            secure=true;
+          }else if(name.startsWith('__Secure-')){
             secure=true;
           }
           let jar = getJar(pid);
@@ -1312,7 +1314,7 @@ function _workerFetchFallback(url,opts={}){
       referer:opts.referer||'',
       proxy:state.activeProxy,
       wantBinary:!!opts.wantBinary,
-      cookies:state.settings.cookies,
+      cookies:true,
       acceptLang:getEffectiveAcceptLanguage(),
       ua:resolveEffectiveUserAgent()
     };

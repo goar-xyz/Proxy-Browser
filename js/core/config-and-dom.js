@@ -66,7 +66,7 @@
         const cp = JSON.parse(localStorage.getItem('s.customproxies') || '[]');
         if(Array.isArray(cp)) localStorage.setItem('s.customproxies', JSON.stringify(cp.filter(x => x && x.url && !String(x.url).includes('ipvanish') && !String(x.url).startsWith('loc:'))));
       }catch(_){}
-      localStorage.setItem('s.eruda', 'false');
+      localStorage.removeItem('s.eruda');
       localStorage.setItem('__pb_schema_v27', '1');
       try{ indexedDB.deleteDatabase('__proxy_browser_wasm_db'); }catch(_){}
     }
@@ -111,7 +111,6 @@ const ENGINE = {
   libcurlFallbacks: ["https://cdn.jsdelivr.net/npm/libcurl.js@0.7.4/libcurl_full.js", "https://unpkg.com/libcurl.js@0.7.4/libcurl_full.js", "https://cdn.jsdelivr.net/npm/libcurl.js@latest/libcurl_full.js"],
   libcurlMjs: "https://cdn.jsdelivr.net/npm/libcurl.js@0.7/libcurl_full.mjs",
   epoxyMjs: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.27/dist/index.mjs",
-  erudaCdn: "https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.js",
   proxyListUrl: atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='),
   proxyTestUrl: "http://example.com/",
   proxyTestTimeout: 4000,

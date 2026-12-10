@@ -93,11 +93,6 @@ async function handleMenuAction(action){
       store.set('s.desktop',state.settings.desktop);
       if(tab&&tab.url!=='about:blank')tab.navigate(tab.url,'GET',null,false);
       break;
-    case 'adblock':
-      state.settings.adblock=!state.settings.adblock;
-      store.set('s.adblock',state.settings.adblock);
-      if(tab&&tab.url!=='about:blank')tab.navigate(tab.url,'GET',null,false);
-      break;
     case 'settings':openSettings();break;
     case 'about':
       showError('About Proxy Browser','Proxy Browser — Private web browser PWA with live top-tier proxy routing, encrypted cloud sessions, full HAR capture, media streaming, and offline archiving.');
@@ -120,7 +115,6 @@ function hydrateSettings(){
   if($('#set-theme'))$('#set-theme').value=s.theme;
   setSwitch('#set-bmbar',s.bookmarksBar);
   setSwitch('#set-bottomnav',s.bottomNav);
-  setSwitch('#set-eruda',s.eruda);
   setSwitch('#set-block-popups',!!s.blockPopups);
   setSwitch('#set-disable-ctx',!!s.disableContextMenu);
   setSwitch('#set-sync-mode', PB.Sync.enabled);
@@ -132,7 +126,6 @@ function hydrateSettings(){
     if($('#git-token-input')) $('#git-token-input').value = gc.token;
     PB.AutoArchive.updateStatusUI();
   }
-  setSwitch('#set-adblock',s.adblock);
   setSwitch('#set-dnt',s.dnt);
   setSwitch('#set-track-strip',s.trackingStrip!==false);
   setSwitch('#set-clip-guard',s.clipboardGuard!==false);
@@ -145,11 +138,8 @@ function hydrateSettings(){
     $('#fp-active-desc').textContent = PB.Fingerprint.describe(PB.Profiles.getFingerprint(state.activeProfileId||'default'));
   }
   if(window.PB && PB.JsSandbox) PB.JsSandbox.updateStatusUI();
-  setSwitch('#set-cookies',s.cookies);
-  setSwitch('#set-spoof-screen', s.spoofScreen !== false);
   if($('#set-ua'))$('#set-ua').value=s.ua;
   if($('#set-wisp'))$('#set-wisp').value=s.customWisp||'wss://wisp.mercurywork.shop/';
-  setSwitch('#set-clear-cache-session', s.clearCacheOnFreshSession !== false);
   if(typeof SessionHarVault !== 'undefined') SessionHarVault.renderSessionsList();
   const devSec = document.getElementById('dev-section');
   if(devSec) devSec.style.display = store.get('pb.dev_unlocked', false) ? 'block' : 'none';
@@ -164,8 +154,6 @@ function bindSwitch(sel,onChange){
 bindSwitch('#set-bmbar',on=>{state.settings.bookmarksBar=on;store.set('s.bmbar',on);renderBookmarksBar();});
 bindSwitch('#set-bottomnav',on=>{state.settings.bottomNav=on;store.set('s.bottomnav',on);DOM.bottombar.classList.toggle('hide',!on);});
 bindSwitch('#set-nossl',on=>{state.settings.noSsl=on;store.set('s.nossl',on);if(state.worker)state.worker.postMessage({t:'set-ssl',disable:on});});
-bindSwitch('#set-clear-cache-session',on=>{state.settings.clearCacheOnFreshSession=on;store.set('s.clearcache_session',on);});
-bindSwitch('#set-eruda',on=>{state.settings.eruda=on;store.set('s.eruda',on);HostErudaDebugger.sync();});
 bindSwitch('#set-block-popups',on=>{
   state.settings.blockPopups=on;
   store.set('s.blockpopups',on);
@@ -232,9 +220,7 @@ if(exportZipBtn) exportZipBtn.onclick = () => PB.AutoArchive.exportAllSessionsZi
   };
 })();
 
-bindSwitch('#set-adblock',on=>{state.settings.adblock=on;store.set('s.adblock',on);});
 bindSwitch('#set-dnt',on=>{state.settings.dnt=on;store.set('s.dnt',on);});
-bindSwitch('#set-cookies',on=>{state.settings.cookies=on;store.set('s.cookies',on);});
 function updateCaCertStatusUI(){
   const el=$('#ca-cert-status');
   if(!el)return;
@@ -258,7 +244,6 @@ function applyCustomCaPem(pem){
 bindSwitch('#set-ch-headers',on=>{state.settings.chHeaders=on;store.set('s.chheaders',on);});
 bindSwitch('#set-speculation',on=>{state.settings.speculation=on;store.set('s.speculation',on);});
 bindSwitch('#set-auto-fast-proxy',on=>{state.settings.autoFastProxy=on;store.set('s.autofastproxy',on);if(on)selectFastestProxyNode();});
-bindSwitch('#set-spoof-screen',on=>{state.settings.spoofScreen=on;store.set('s.spoofscreen',on);});
 bindSwitch('#set-voice-chat',on=>{state.settings.voiceChat=on;store.set('s.voicechat',on);});
 if($('#ca-refresh-btn'))$('#ca-refresh-btn').onclick=async()=>{
   const st=$('#ca-cert-status');
