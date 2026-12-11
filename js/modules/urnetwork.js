@@ -1,23 +1,30 @@
 "use strict";
 
-/* ===================== MODULE: PB.URNetwork (api.bringyour.com Global Exit Discovery & Client API) ===================== */
+/* ===================== MODULE: PB.URNetwork (Seamless Auto-Auth 30GB Free + 88-Country Global Exits) ===================== */
 PB.register('URNetwork', {
   BASE_URL: 'https://api.bringyour.com',
   CLIENT_VERSION: '1.0.0-ur',
   locations: [],
   proxies: [],
+  balance: null,
   networkStatus: null,
   loadedAt: 0,
+  _autoPromise: null,
 
   getToken(){
     try{ return localStorage.getItem('byJwt') || ''; }catch(_){ return ''; }
   },
-  setToken(jwt){
+  setToken(jwt, meta = {}){
     try{
       if(jwt) localStorage.setItem('byJwt', jwt);
       else localStorage.removeItem('byJwt');
+      if(meta.network_name) localStorage.setItem('ur_network_name', meta.network_name);
+      if(meta.seedphrase) localStorage.setItem('ur_seedphrase', meta.seedphrase);
     }catch(_){}
     this.updateUI();
+  },
+  getSeedphrase(){
+    try{ return localStorage.getItem('ur_seedphrase') || ''; }catch(_){ return ''; }
   },
   parseJwt(jwt){
     try{
@@ -61,6 +68,67 @@ PB.register('URNetwork', {
     return data;
   },
 
+  async ensureAutoSession(){
+    if(this._autoPromise) return this._autoPromise;
+    this._autoPromise = (async () => {
+      try{
+        let tok = this.getToken();
+        const claims = tok ? this.parseJwt(tok) : null;
+        const expired = claims && claims.exp && (claims.exp * 1000 < Date.now() + 3600 * 1000);
+        if(!tok || expired){
+          if(tok && expired){
+            try{
+              const ref = await this.request('POST', '/auth/network-refresh', undefined, 'bearer');
+              if(ref && ref.by_jwt){
+                this.setToken(ref.by_jwt);
+                tok = ref.by_jwt;
+              }
+            }catch(_){ tok = ''; }
+          }
+          if(!tok){
+            const created = await this.request('POST', '/auth/network-create', {
+              terms: true,
+              guest_mode: true
+            }, 'none');
+            const net = created && created.network;
+            if(net && net.by_jwt){
+              this.setToken(net.by_jwt, {
+                network_name: net.network_name || '',
+                seedphrase: created.seedphrase || ''
+              });
+              tok = net.by_jwt;
+            }
+          }
+        }
+        if(tok){
+          const [bal, proxies] = await Promise.all([
+            this.fetchBalance().catch(() => null),
+            this.listProxies().catch(() => [])
+          ]);
+          if(!proxies || !proxies.length){
+            await this.createProxyClient({ description: 'Proxy Browser Auto Exit' }).catch(() => null);
+            await this.listProxies().catch(() => []);
+          }
+          this.registerExitsIntoProxyList();
+          return { token: tok, balance: bal, proxies: this.proxies };
+        }
+      }catch(_){}
+      finally{
+        this.updateUI();
+      }
+      return null;
+    })();
+    return this._autoPromise;
+  },
+
+  async fetchBalance(){
+    if(!this.getToken()) return null;
+    const data = await this.request('GET', '/subscription/balance', undefined, 'bearer');
+    this.balance = data;
+    this.updateUI();
+    return data;
+  },
+
   async fetchProviderLocations(force = false){
     if(!force && this.locations.length && (Date.now() - this.loadedAt) < 10 * 60 * 1000){
       return this.locations;
@@ -87,16 +155,6 @@ PB.register('URNetwork', {
     return this.request('POST', '/network/find-providers2', query || {}, 'none');
   },
 
-  async loginWithPassword(userAuth, password){
-    const res = await this.request('POST', '/auth/login-with-password', {
-      user_auth: String(userAuth || '').trim(),
-      password: String(password || '')
-    }, 'none');
-    if(res && res.error && res.error.message) throw new Error(res.error.message);
-    if(res && res.by_jwt) this.setToken(res.by_jwt);
-    return res;
-  },
-
   async listProxies(){
     if(!this.getToken()) return [];
     try{
@@ -110,15 +168,14 @@ PB.register('URNetwork', {
     }
   },
 
-  async createProxyClient({ locationId, description = 'Proxy Browser Exit', enableWg = false, uniqueExit = true } = {}){
+  async createProxyClient({ locationId, description = 'Proxy Browser Exit', enableWg = false } = {}){
     const tz = (() => { try{ return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }catch(_){ return ''; } })();
     const lang = (() => { try{ return navigator.language || 'en-US'; }catch(_){ return 'en-US'; } })();
     const langs = (() => { try{ return (Array.isArray(navigator.languages) ? navigator.languages : [lang]).filter(Boolean).slice(0, 8); }catch(_){ return ['en-US']; } })();
-    return this.request('POST', '/network/auth-client', {
+    const res = await this.request('POST', '/network/auth-client', {
       description,
       proxy_config: {
         enable_wg: !!enableWg,
-        unique_exit: !!uniqueExit,
         initial_device_state: {
           location: {
             connect_location_id: locationId ? { location_id: locationId } : { best_available: true }
@@ -129,6 +186,63 @@ PB.register('URNetwork', {
       locale: lang,
       locales: langs
     }, 'bearer');
+    if(res && res.error && res.error.message){
+      throw new Error(res.error.message);
+    }
+    return res;
+  },
+
+  async connectCountry(locationId){
+    await this.ensureAutoSession();
+    const loc = this.locations.find(l => l.location_id === locationId) || null;
+    const cc = loc ? String(loc.country_code || 'US').toUpperCase() : 'US';
+    const countryName = loc ? (loc.country || loc.name || cc) : 'Best Available';
+    const res = await this.createProxyClient({
+      locationId,
+      description: `Proxy Browser (${cc})`
+    });
+    const pcr = res && res.proxy_config_result;
+    const proxyUrl = (pcr && (pcr.https_proxy_url || pcr.http_proxy_url)) || '';
+    if(!proxyUrl) throw new Error('No proxy URL returned for this location');
+    this.registerProxyUrl(proxyUrl, { cc, country: countryName, city: 'URNetwork Exit' });
+    if(typeof setActiveProxy === 'function') setActiveProxy(proxyUrl);
+    await this.listProxies().catch(() => []);
+    return { clientId: res.client_id, proxyUrl, cc, countryName };
+  },
+
+  registerProxyUrl(proxyUrl, meta = {}){
+    if(!proxyUrl || typeof state === 'undefined') return;
+    const cc = (meta.cc || 'US').toUpperCase();
+    const cm = (typeof COUNTRY_META !== 'undefined' && COUNTRY_META[cc]) || null;
+    if(!Array.isArray(state.proxyList)) state.proxyList = [];
+    if(!state.proxyList.includes(proxyUrl)) state.proxyList.unshift(proxyUrl);
+    state.proxyMeta.set(proxyUrl, {
+      cc,
+      country: meta.country || (cm && cm.name) || cc,
+      city: meta.city || (cm && cm.city) || 'URNetwork',
+      flag: cc.toLowerCase(),
+      tz: (cm && cm.tz) || 'UTC',
+      locale: (cm && cm.locale) || 'en-US',
+      lat: (cm && cm.lat) || 0,
+      lon: (cm && cm.lon) || 0,
+      ipType: 'URNetwork 30GB',
+      latencyMs: null,
+      score: 10,
+      anonymity: 'elite'
+    });
+    if(typeof updateProxyDropdown === 'function') updateProxyDropdown();
+  },
+
+  registerExitsIntoProxyList(){
+    if(!Array.isArray(this.proxies) || !this.proxies.length) return;
+    this.proxies.forEach(c => {
+      const pc = c && c.proxy_client;
+      const u = pc && (pc.https_proxy_url || pc.http_proxy_url);
+      if(!u) return;
+      const m = /\(([A-Z]{2})\)/.exec(String(c.description || ''));
+      const cc = m ? m[1] : 'US';
+      this.registerProxyUrl(u, { cc, city: 'URNetwork Exit' });
+    });
   },
 
   async rotateExit(clientId){
@@ -139,18 +253,33 @@ PB.register('URNetwork', {
     return this.request('POST', '/network/proxy/wg-config', { client_id: clientId }, 'bearer');
   },
 
+  formatGiB(bytes){
+    const gb = (Number(bytes) || 0) / (1024 ** 3);
+    return gb.toFixed(gb >= 10 ? 1 : 2) + ' GB';
+  },
+
   updateUI(){
     const sub = document.getElementById('ur-status-sub');
     const sel = document.getElementById('ur-country-select');
+    const seedEl = document.getElementById('ur-seedphrase-box');
     const tok = this.getToken();
     const claims = tok ? this.parseJwt(tok) : null;
     if(sub){
       const locCnt = this.locations.length;
-      const netProv = (this.networkStatus && this.networkStatus.online_providers) ? ` · ${Number(this.networkStatus.online_providers).toLocaleString()} online providers` : '';
-      const locTxt = locCnt ? `${locCnt} countries${netProv}` : 'Tap Refresh to load global locations';
+      const netProv = (this.networkStatus && this.networkStatus.online_providers)
+        ? ` · ${Number(this.networkStatus.online_providers).toLocaleString()} online providers`
+        : '';
+      const balTxt = this.balance
+        ? `${this.formatGiB(this.balance.balance_byte_count)} / ${this.formatGiB(this.balance.start_balance_byte_count || 32212254720)} free`
+        : '30.0 GB free';
+      const locTxt = locCnt ? `${locCnt} countries${netProv}` : 'Loading countries…';
       sub.textContent = claims
-        ? `Connected (${claims.network_name || claims.network_id || 'URNetwork'}) · ${locTxt}`
-        : `Public catalog: ${locTxt} · Sign in or paste JWT for private exits`;
+        ? `Auto-signed in (${claims.network_name || 'Guest'}) · ${balTxt} · ${locTxt}`
+        : `Initializing seamless 30 GB session · ${locTxt}`;
+    }
+    if(seedEl){
+      const sp = this.getSeedphrase();
+      seedEl.textContent = sp || 'Auto-generated on first connection';
     }
     if(sel && this.locations.length){
       const prev = sel.value;
@@ -167,5 +296,6 @@ PB.register('URNetwork', {
 
   init(){
     this.fetchProviderLocations().catch(() => {});
+    this.ensureAutoSession().catch(() => {});
   }
 });

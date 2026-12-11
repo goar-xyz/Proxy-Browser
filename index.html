@@ -267,23 +267,19 @@
       <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <div class="label">
-            <div class="label-title">URNetwork Global Exits (88 Countries)</div>
-            <div class="label-sub" id="ur-status-sub">Loading global URNetwork country catalog…</div>
+            <div class="label-title">URNetwork Global Exits (30 GB Free · Auto-Session)</div>
+            <div class="label-sub" id="ur-status-sub">Initializing seamless 30 GB session…</div>
           </div>
           <button class="btn btn-sm" id="ur-refresh-btn" type="button">Refresh Countries</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <select id="ur-country-select" style="flex:1;min-width:180px;background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:8px;font:12px inherit"></select>
-          <button class="btn primary btn-sm" id="ur-create-exit-btn" type="button">Allocate Exit</button>
+          <button class="btn primary btn-sm" id="ur-create-exit-btn" type="button">Connect Country</button>
           <button class="btn btn-sm" id="ur-rotate-exit-btn" type="button">Rotate Exit</button>
         </div>
         <details style="font-size:11.5px;color:var(--text-2)">
-          <summary style="cursor:pointer;user-select:none">URNetwork Account / JWT (optional for private exits)</summary>
-          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:6px">
-            <input type="text" id="ur-user-input" placeholder="Email or Username" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:12px inherit">
-            <input type="password" id="ur-pass-input" placeholder="Password" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font:12px inherit">
-            <button class="btn btn-sm" id="ur-login-btn" type="button">Sign In</button>
-          </div>
+          <summary style="cursor:pointer;user-select:none">Session Recovery Key (Auto-created)</summary>
+          <div id="ur-seedphrase-box" style="margin-top:6px;padding:8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font:11px/1.4 ui-monospace,monospace;word-break:break-word;user-select:all">Auto-generated on first connection</div>
         </details>
       </div>
       <div class="row">
