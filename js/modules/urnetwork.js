@@ -6,6 +6,7 @@ PB.register('URNetwork', {
   CLIENT_VERSION: '1.0.0-ur',
   locations: [],
   proxies: [],
+  networkStatus: null,
   loadedAt: 0,
 
   getToken(){
@@ -64,7 +65,11 @@ PB.register('URNetwork', {
     if(!force && this.locations.length && (Date.now() - this.loadedAt) < 10 * 60 * 1000){
       return this.locations;
     }
-    const data = await this.request('GET', '/network/provider-locations', undefined, 'none');
+    const [data, st] = await Promise.all([
+      this.request('GET', '/network/provider-locations', undefined, 'none'),
+      this.request('GET', '/status', undefined, 'none').catch(() => null)
+    ]);
+    if(st && typeof st === 'object') this.networkStatus = st;
     const locs = Array.isArray(data && data.locations) ? data.locations : [];
     this.locations = locs
       .filter(l => l && l.location_id && l.country_code)
@@ -141,7 +146,8 @@ PB.register('URNetwork', {
     const claims = tok ? this.parseJwt(tok) : null;
     if(sub){
       const locCnt = this.locations.length;
-      const locTxt = locCnt ? `${locCnt} countries available` : 'Tap Refresh to load global locations';
+      const netProv = (this.networkStatus && this.networkStatus.online_providers) ? ` · ${Number(this.networkStatus.online_providers).toLocaleString()} online providers` : '';
+      const locTxt = locCnt ? `${locCnt} countries${netProv}` : 'Tap Refresh to load global locations';
       sub.textContent = claims
         ? `Connected (${claims.network_name || claims.network_id || 'URNetwork'}) · ${locTxt}`
         : `Public catalog: ${locTxt} · Sign in or paste JWT for private exits`;
