@@ -22,7 +22,7 @@ const state = {
     clearCacheOnFreshSession:true,
     noSsl:store.get('s.nossl',false),
     bottomNav:store.get('s.bottomnav',true),
-    bookmarksBar:store.get('s.bmbar',window.innerWidth > 680),
+    bookmarksBar:store.get('s.bmbar',false),
     desktop:store.get('s.desktop',false),
     adblock:true,
     dnt:store.get('s.dnt',true),

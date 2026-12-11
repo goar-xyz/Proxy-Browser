@@ -628,3 +628,42 @@ if($('#js-sandbox-test-btn')) $('#js-sandbox-test-btn').addEventListener('click'
 });
 
 bindSwitch('#set-clip-guard', on => { state.settings.clipboardGuard = on; store.set('s.clipguard', on); });
+
+(function bindURNetworkUI(){
+  const refBtn = document.getElementById('ur-refresh-btn');
+  if(refBtn) refBtn.onclick = async () => {
+    try{ await PB.URNetwork.fetchProviderLocations(true); }
+    catch(e){ showError('URNetwork', String(e.message || e)); }
+  };
+  const loginBtn = document.getElementById('ur-login-btn');
+  if(loginBtn) loginBtn.onclick = async () => {
+    const u = document.getElementById('ur-user-input')?.value || '';
+    const pw = document.getElementById('ur-pass-input')?.value || '';
+    if(!u || !pw){ showError('URNetwork', 'Enter your URNetwork email/username and password.'); return; }
+    try{
+      await PB.URNetwork.loginWithPassword(u, pw);
+      showError('URNetwork Connected', 'Signed in to URNetwork.');
+    }catch(e){ showError('URNetwork Sign-In Failed', String(e.message || e)); }
+  };
+  const createBtn = document.getElementById('ur-create-exit-btn');
+  if(createBtn) createBtn.onclick = async () => {
+    if(!PB.URNetwork.getToken()){ showError('URNetwork Sign-In Required', 'Sign in to URNetwork first to allocate a private country exit.'); return; }
+    const locId = document.getElementById('ur-country-select')?.value || '';
+    try{
+      const res = await PB.URNetwork.createProxyClient({ locationId: locId });
+      window._lastUrClientId = res && res.client_id;
+      showError('URNetwork Exit Ready', 'Allocated private exit for selected country.');
+    }catch(e){ showError('URNetwork Exit Failed', String(e.message || e)); }
+  };
+  const rotBtn = document.getElementById('ur-rotate-exit-btn');
+  if(rotBtn) rotBtn.onclick = async () => {
+    if(!PB.URNetwork.getToken()){ showError('URNetwork Sign-In Required', 'Sign in to URNetwork first.'); return; }
+    try{
+      const list = await PB.URNetwork.listProxies();
+      const cid = window._lastUrClientId || (list[0] && list[0].client_id);
+      if(!cid){ showError('URNetwork', 'No active URNetwork proxy client found. Allocate an exit first.'); return; }
+      await PB.URNetwork.rotateExit(cid);
+      showError('URNetwork Exit Rotated', 'Rotated exit IP successfully.');
+    }catch(e){ showError('Rotate Failed', String(e.message || e)); }
+  };
+})();

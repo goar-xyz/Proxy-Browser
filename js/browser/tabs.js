@@ -487,7 +487,13 @@ function renderChromeTabStrip(){
       if(e.target.closest('.chrome-tab-close')){e.stopPropagation();closeTab(tab.id);}
       else activateTab(tab.id);
     };
+    el.addEventListener('auxclick',(e)=>{
+      if(e.button===1){e.preventDefault();closeTab(tab.id);}
+    });
     DOM.tabstripList.appendChild(el);
+    if(tab.id===state.activeTabId){
+      try{ el.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(_){}
+    }
   });
 }
 

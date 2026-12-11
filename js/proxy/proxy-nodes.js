@@ -24,34 +24,56 @@ async function loadProxyList(){
         const allValid = rows
           .map(x => ({ x, uri: getUri(x) }))
           .filter(item => Boolean(item.uri));
-        const tier1 = allValid.filter(({ x }) => {
-          const t = (x.ipType || '').toLowerCase();
-          const isResOrMob = (t === 'residential' || t === 'mobile');
-          const sc = Number(x.score || 0);
-          const lat = Number(x.latencyMs || 9999);
-          return isResOrMob && sc >= 1.5 && lat <= 4500;
+        const cmpNode = (a, b) =>
+          ((typeScore[(a.x.ipType || '').toLowerCase()] ?? 3) - (typeScore[(b.x.ipType || '').toLowerCase()] ?? 3)) ||
+          (Number(b.x.score || 0) - Number(a.x.score || 0)) ||
+          ((a.x.latencyMs || 9999) - (b.x.latencyMs || 9999));
+
+        // Group by countryCode so EVERY available country is guaranteed proxy coverage
+        const byCountry = new Map();
+        allValid.forEach(item => {
+          const cc = String(item.x.countryCode || 'XX').toUpperCase();
+          if(!byCountry.has(cc)) byCountry.set(cc, []);
+          byCountry.get(cc).push(item);
         });
-        const tier2 = tier1.length >= 25 ? tier1 : allValid.filter(({ x }) => {
-          const t = (x.ipType || '').toLowerCase();
-          const isResOrMob = (t === 'residential' || t === 'mobile');
-          const sc = Number(x.score || 0);
-          const lat = Number(x.latencyMs || 9999);
-          return isResOrMob && sc >= 0.5 && lat <= 6000;
+
+        const selected = [];
+        const seenUris = new Set();
+        const addNode = (item) => {
+          if(seenUris.has(item.uri)) return;
+          seenUris.add(item.uri);
+          selected.push(item);
+        };
+
+        // Pass 1: pick the best node from EVERY country (70+ countries)
+        const countryEntries = Array.from(byCountry.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+        countryEntries.forEach(([, list]) => {
+          list.sort(cmpNode);
+          if(list[0]) addNode(list[0]);
         });
-        const topTier = tier2.length >= 15 ? tier2 : allValid.filter(({ x }) => Number(x.latencyMs || 9999) <= 5000);
-        const rankedPool = (topTier.length ? topTier : allValid)
-          .sort((a, b) =>
-            (Number(b.x.score || 0) - Number(a.x.score || 0)) ||
-            ((typeScore[(a.x.ipType || '').toLowerCase()] ?? 3) - (typeScore[(b.x.ipType || '').toLowerCase()] ?? 3)) ||
-            ((a.x.latencyMs || 9999) - (b.x.latencyMs || 9999))
-          );
-        rankedPool.slice(0, 50).forEach(({ x, uri }) => {
+        // Pass 2: add a 2nd backup node per country where available, then fill top-ranked nodes up to 160
+        countryEntries.forEach(([, list]) => {
+          if(selected.length < 160 && list[1]) addNode(list[1]);
+        });
+        const globalRanked = allValid.slice().sort(cmpNode);
+        for(const item of globalRanked){
+          if(selected.length >= 160) break;
+          addNode(item);
+        }
+
+        selected.forEach(({ x, uri }) => {
+          const cc = (x.countryCode || 'XX').toUpperCase();
+          const cm = (typeof COUNTRY_META !== 'undefined' && COUNTRY_META[cc]) || null;
           urls.push(uri);
           metaMap.set(uri, {
-            cc: (x.countryCode || 'XX').toUpperCase(),
-            country: x.country || x.countryCode || 'Unknown',
-            city: x.city || '',
-            flag: (x.countryCode || 'un').toLowerCase(),
+            cc,
+            country: x.country || (cm && cm.name) || cc,
+            city: x.city || (cm && cm.city) || '',
+            flag: cc.toLowerCase(),
+            tz: (cm && cm.tz) || 'UTC',
+            locale: (cm && cm.locale) || 'en-US',
+            lat: (cm && cm.lat) || 0,
+            lon: (cm && cm.lon) || 0,
             ipType: x.ipType || '',
             latencyMs: x.latencyMs || null,
             score: x.score || null,
@@ -296,7 +318,7 @@ function getFlagCssUrl(cc){
     ZA: `<rect width="40" height="14" fill="#e03c31"/><rect y="14" width="40" height="14" fill="#001489"/><path d="M0,0 L18,14 L0,28 M18,14 H40" stroke="#ffffff" stroke-width="7.5" fill="none"/><path d="M0,0 L18,14 L0,28 M18,14 H40" stroke="#007749" stroke-width="4.5" fill="none"/><polygon points="0,3.5 13,14 0,24.5" fill="#000000" stroke="#ffb81c" stroke-width="1.6"/>`,
     AR: `<rect width="40" height="9.33" fill="#74acdf"/><rect y="9.33" width="40" height="9.34" fill="#ffffff"/><rect y="18.67" width="40" height="9.33" fill="#74acdf"/><circle cx="20" cy="14" r="2.8" fill="#f6b40e"/>`
   };
-  const inner = FLAGS[code] || `<rect width="40" height="28" fill="#1e3a8a"/><circle cx="20" cy="14" r="9" fill="none" stroke="#60a5fa" stroke-width="1.6"/><ellipse cx="20" cy="14" rx="4.5" ry="9" fill="none" stroke="#60a5fa" stroke-width="1.3"/><line x1="11" y1="14" x2="29" y2="14" stroke="#60a5fa" stroke-width="1.3"/>`;
+  const inner = FLAGS[code] || `<rect width="40" height="28" fill="#1e3a8a"/><text x="20" y="18.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#e8eaed">${code}</text>`;
   const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 28">${inner}<rect width="40" height="28" rx="2" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1"/></svg>`;
   return `url("data:image/svg+xml;base64,${btoa(svgStr)}")`;
 }
@@ -324,7 +346,10 @@ function buildProxyOptionsList(container,onClose){
     });
   }
 
-  nodes.forEach(p=>{
+  const qEl = document.getElementById('tp-country-search');
+  const q = (qEl && container === DOM.tpList) ? qEl.value.trim().toLowerCase() : '';
+  const filteredNodes = q ? nodes.filter(p => (p.country||'').toLowerCase().includes(q) || (p.cc||'').toLowerCase().includes(q) || (p.city||'').toLowerCase().includes(q)) : nodes;
+  filteredNodes.forEach(p=>{
     const isAct = p.isCustomMap ? true : (!(state.customLocation && state.customLocation.enabled) && current===p.url);
     const opt=document.createElement('div');
     opt.className='proxy-option'+(isAct?' active':'');
@@ -366,7 +391,8 @@ function updateProxyDropdown(){
     buildProxyOptionsList(DOM.tpList,()=>DOM.tpDropdown.classList.remove('on'));
     if(DOM.tpHeadStatus){
       const _cnt = (state.proxyList && state.proxyList.length) || 0;
-      DOM.tpHeadStatus.textContent=`Location · ${meta.city}${_cnt ? ' (' + _cnt + ' nodes)' : ''}`;
+      const _ccs = new Set((state.proxyList||[]).map(u => (getProxyDisplayMeta(u)||{}).cc).filter(Boolean)).size;
+      DOM.tpHeadStatus.textContent=`${meta.country}${_cnt ? ' · ' + _ccs + ' countries (' + _cnt + ' nodes)' : ''}`;
     }
   }
 }

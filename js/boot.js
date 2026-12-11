@@ -140,6 +140,18 @@ async function init(){
       if(DOM.mediaModal && DOM.mediaModal.classList.contains('on')){ closeMediaModal(); e.preventDefault(); return; }
       if(DOM.findBar && DOM.findBar.classList.contains('on')){ toggleFind(false); e.preventDefault(); return; }
     }
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='t'){ e.preventDefault(); newTab(); return; }
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='w'){ e.preventDefault(); if(state.activeTabId) closeTab(state.activeTabId); return; }
+    if(e.ctrlKey&&e.key==='Tab'){
+      e.preventDefault();
+      const ids=Array.from(state.tabs.keys());
+      if(ids.length>1){
+        const idx=ids.indexOf(state.activeTabId);
+        const next=e.shiftKey ? ids[(idx-1+ids.length)%ids.length] : ids[(idx+1)%ids.length];
+        activateTab(next);
+      }
+      return;
+    }
     if(e.key === 'Backspace'){
       const ae = document.activeElement;
       const isEditable = ae && (/^(INPUT|TEXTAREA|SELECT)$/i.test(ae.tagName) || ae.isContentEditable || ae.tagName === 'IFRAME');
@@ -155,6 +167,9 @@ async function init(){
   WorkerPoolEngine.init();
   restoreTabs();
   SessionHarVault.init();
+  if(window.PB && PB.URNetwork) PB.URNetwork.init();
+  const tpSearch = document.getElementById('tp-country-search');
+  if(tpSearch) tpSearch.addEventListener('input', () => updateProxyDropdown());
   WasmDB.init().then(()=>{
     renderBookmarksBar();
     updateDownloadsBadge();

@@ -825,3 +825,10 @@ body.wv-fullscreen #bottombar{display:none !important;}
 #cookies-page .ce-item:last-child{
   border-radius:0 0 16px 16px;
 }
+
+/* Seamless Chrome Window Tab Strip */
+#tabstrip{border-bottom:1px solid var(--border);position:relative;z-index:21;}
+.chrome-tab{margin-bottom:-1px;padding-bottom:1px;}
+.chrome-tab.active{background:var(--surface);border-color:var(--border);border-bottom:1px solid var(--surface);box-shadow:0 -1px 0 var(--border);}
+.chrome-tab:not(.active)::after{content:'';position:absolute;right:0;top:8px;bottom:8px;width:1px;background:var(--border);opacity:.65;}
+.chrome-tab:not(.active):hover::after,.chrome-tab.active::after{display:none;}
