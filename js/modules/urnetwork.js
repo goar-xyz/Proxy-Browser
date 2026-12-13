@@ -1,6 +1,6 @@
 "use strict";
 
-/* ===================== MODULE: PB.URNetwork (Seamless Auto-Auth 30GB Free + 88-Country Global Exits) ===================== */
+/* ===================== MODULE: PB.URNetwork (Primary Seamless 30GB Auto-Session + 88-Country Exits) ===================== */
 PB.register('URNetwork', {
   BASE_URL: 'https://api.bringyour.com',
   CLIENT_VERSION: '1.0.0-ur',
@@ -10,6 +10,7 @@ PB.register('URNetwork', {
   networkStatus: null,
   loadedAt: 0,
   _autoPromise: null,
+  _switching: false,
 
   getToken(){
     try{ return localStorage.getItem('byJwt') || ''; }catch(_){ return ''; }
@@ -31,6 +32,22 @@ PB.register('URNetwork', {
       const part = String(jwt || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
       return JSON.parse(decodeURIComponent(atob(part).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')));
     }catch(_){ return null; }
+  },
+
+  isUrProxyUrl(url){
+    return /bringyour\.com/i.test(String(url || ''));
+  },
+
+  isBalanceExpiredOrEmpty(bal){
+    if(!bal) return false;
+    const rem = Number(bal.balance_byte_count ?? 0);
+    if(rem <= 0) return true;
+    const active = Array.isArray(bal.active_transfer_balances) ? bal.active_transfer_balances : [];
+    if(active.length && active[0].end_time){
+      const endMs = Date.parse(active[0].end_time);
+      if(Number.isFinite(endMs) && endMs <= Date.now() + 60 * 1000) return true;
+    }
+    return false;
   },
 
   async request(method, path, body, authMode = 'optional'){
@@ -68,11 +85,27 @@ PB.register('URNetwork', {
     return data;
   },
 
-  async ensureAutoSession(){
-    if(this._autoPromise) return this._autoPromise;
+  async createFreshGuestNetwork(){
+    const created = await this.request('POST', '/auth/network-create', {
+      terms: true,
+      guest_mode: true
+    }, 'none');
+    const net = created && created.network;
+    if(net && net.by_jwt){
+      this.setToken(net.by_jwt, {
+        network_name: net.network_name || '',
+        seedphrase: created.seedphrase || ''
+      });
+      return net.by_jwt;
+    }
+    return '';
+  },
+
+  async ensureAutoSession(forceRenew = false){
+    if(this._autoPromise && !forceRenew) return this._autoPromise;
     this._autoPromise = (async () => {
       try{
-        let tok = this.getToken();
+        let tok = forceRenew ? '' : this.getToken();
         const claims = tok ? this.parseJwt(tok) : null;
         const expired = claims && claims.exp && (claims.exp * 1000 < Date.now() + 3600 * 1000);
         if(!tok || expired){
@@ -85,31 +118,20 @@ PB.register('URNetwork', {
               }
             }catch(_){ tok = ''; }
           }
-          if(!tok){
-            const created = await this.request('POST', '/auth/network-create', {
-              terms: true,
-              guest_mode: true
-            }, 'none');
-            const net = created && created.network;
-            if(net && net.by_jwt){
-              this.setToken(net.by_jwt, {
-                network_name: net.network_name || '',
-                seedphrase: created.seedphrase || ''
-              });
-              tok = net.by_jwt;
-            }
-          }
+          if(!tok) tok = await this.createFreshGuestNetwork();
         }
         if(tok){
-          const [bal, proxies] = await Promise.all([
-            this.fetchBalance().catch(() => null),
-            this.listProxies().catch(() => [])
-          ]);
-          if(!proxies || !proxies.length){
-            await this.createProxyClient({ description: 'Proxy Browser Auto Exit' }).catch(() => null);
-            await this.listProxies().catch(() => []);
+          let bal = await this.fetchBalance().catch(() => null);
+          if(this.isBalanceExpiredOrEmpty(bal)){
+            tok = await this.createFreshGuestNetwork();
+            bal = await this.fetchBalance().catch(() => null);
           }
-          this.registerExitsIntoProxyList();
+          let proxies = await this.listProxies().catch(() => []);
+          if(!proxies || !proxies.length){
+            await this.createProxyClient({ description: 'Proxy Browser (US)' }).catch(() => null);
+            proxies = await this.listProxies().catch(() => []);
+          }
+          this.registerExitsIntoProxyList(true);
           return { token: tok, balance: bal, proxies: this.proxies };
         }
       }catch(_){}
@@ -144,6 +166,7 @@ PB.register('URNetwork', {
       .sort((a, b) => (Number(b.provider_count || 0) - Number(a.provider_count || 0)) || String(a.name || '').localeCompare(String(b.name || '')));
     this.loadedAt = Date.now();
     this.updateUI();
+    if(typeof updateProxyDropdown === 'function') updateProxyDropdown();
     return this.locations;
   },
 
@@ -165,6 +188,25 @@ PB.register('URNetwork', {
       const data = await this.request('GET', '/network/clients', undefined, 'bearer');
       this.proxies = Array.isArray(data && data.clients) ? data.clients.filter(c => c && c.proxy_client) : [];
       return this.proxies;
+    }
+  },
+
+  async removeClient(clientId){
+    if(!clientId) return;
+    try{
+      await this.request('POST', '/network/remove-client', { client_id: clientId }, 'bearer');
+    }catch(_){}
+  },
+
+  pruneOldUrUrls(){
+    if(typeof state === 'undefined') return;
+    if(Array.isArray(state.proxyList)){
+      state.proxyList = state.proxyList.filter(u => !this.isUrProxyUrl(u));
+    }
+    if(state.proxyMeta){
+      for(const k of Array.from(state.proxyMeta.keys())){
+        if(this.isUrProxyUrl(k)) state.proxyMeta.delete(k);
+      }
     }
   },
 
@@ -193,21 +235,36 @@ PB.register('URNetwork', {
   },
 
   async connectCountry(locationId){
-    await this.ensureAutoSession();
-    const loc = this.locations.find(l => l.location_id === locationId) || null;
-    const cc = loc ? String(loc.country_code || 'US').toUpperCase() : 'US';
-    const countryName = loc ? (loc.country || loc.name || cc) : 'Best Available';
-    const res = await this.createProxyClient({
-      locationId,
-      description: `Proxy Browser (${cc})`
-    });
-    const pcr = res && res.proxy_config_result;
-    const proxyUrl = (pcr && (pcr.https_proxy_url || pcr.http_proxy_url)) || '';
-    if(!proxyUrl) throw new Error('No proxy URL returned for this location');
-    this.registerProxyUrl(proxyUrl, { cc, country: countryName, city: 'URNetwork Exit' });
-    if(typeof setActiveProxy === 'function') setActiveProxy(proxyUrl);
-    await this.listProxies().catch(() => []);
-    return { clientId: res.client_id, proxyUrl, cc, countryName };
+    if(this._switching) return null;
+    this._switching = true;
+    try{
+      await this.ensureAutoSession();
+      const loc = this.locations.find(l => l.location_id === locationId) || null;
+      const cc = loc ? String(loc.country_code || 'US').toUpperCase() : 'US';
+      const countryName = loc ? (loc.country || loc.name || cc) : 'Best Available';
+
+      // Remove existing active proxy client(s) first so free 1-proxy limit is never exceeded
+      const existing = await this.listProxies().catch(() => []);
+      for(const c of existing){
+        if(c && c.client_id) await this.removeClient(c.client_id);
+      }
+      this.pruneOldUrUrls();
+
+      const res = await this.createProxyClient({
+        locationId,
+        description: `Proxy Browser (${cc})`
+      });
+      const pcr = res && res.proxy_config_result;
+      const proxyUrl = (pcr && (pcr.https_proxy_url || pcr.http_proxy_url)) || '';
+      if(!proxyUrl) throw new Error('No proxy URL returned for this location');
+
+      this.registerProxyUrl(proxyUrl, { cc, country: countryName, city: 'URNetwork 30GB' });
+      if(typeof setActiveProxy === 'function') setActiveProxy(proxyUrl);
+      await this.listProxies().catch(() => []);
+      return { clientId: res.client_id, proxyUrl, cc, countryName };
+    }finally{
+      this._switching = false;
+    }
   },
 
   registerProxyUrl(proxyUrl, meta = {}){
@@ -219,7 +276,7 @@ PB.register('URNetwork', {
     state.proxyMeta.set(proxyUrl, {
       cc,
       country: meta.country || (cm && cm.name) || cc,
-      city: meta.city || (cm && cm.city) || 'URNetwork',
+      city: meta.city || (cm && cm.city) || 'URNetwork 30GB',
       flag: cc.toLowerCase(),
       tz: (cm && cm.tz) || 'UTC',
       locale: (cm && cm.locale) || 'en-US',
@@ -233,16 +290,25 @@ PB.register('URNetwork', {
     if(typeof updateProxyDropdown === 'function') updateProxyDropdown();
   },
 
-  registerExitsIntoProxyList(){
+  registerExitsIntoProxyList(autoActivate = false){
     if(!Array.isArray(this.proxies) || !this.proxies.length) return;
+    let firstUrUrl = '';
     this.proxies.forEach(c => {
       const pc = c && c.proxy_client;
       const u = pc && (pc.https_proxy_url || pc.http_proxy_url);
       if(!u) return;
+      if(!firstUrUrl) firstUrUrl = u;
       const m = /\(([A-Z]{2})\)/.exec(String(c.description || ''));
       const cc = m ? m[1] : 'US';
-      this.registerProxyUrl(u, { cc, city: 'URNetwork Exit' });
+      this.registerProxyUrl(u, { cc, city: 'URNetwork 30GB' });
     });
+    if(autoActivate && firstUrUrl && typeof state !== 'undefined'){
+      if(!state.activeProxy || !this.isUrProxyUrl(state.activeProxy)){
+        state.activeProxy = firstUrUrl;
+        if(typeof store !== 'undefined') store.set('s.activeproxy', firstUrUrl);
+        if(typeof updateProxyDropdown === 'function') updateProxyDropdown();
+      }
+    }
   },
 
   async rotateExit(clientId){
