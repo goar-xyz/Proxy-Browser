@@ -34,7 +34,10 @@ PB.register('AskGemini', {
       }
       const doc = tab.iframe && (tab.iframe.contentDocument || (tab.iframe.contentWindow && tab.iframe.contentWindow.document));
       if(doc && doc.body){
-        text = (window.PB && PB.PageTools && PB.PageTools.extractMainText) ? PB.PageTools.extractMainText(doc) : String(doc.body.innerText || doc.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 6000);
+        const metaDesc = doc.querySelector('meta[name="description"]')?.getAttribute('content') || '';
+        const headings = Array.from(doc.querySelectorAll('h1,h2,h3')).slice(0, 12).map(h => (h.innerText || h.textContent || '').trim()).filter(Boolean).join(' | ');
+        const bodyTxt = (window.PB && PB.PageTools && PB.PageTools.extractMainText) ? PB.PageTools.extractMainText(doc) : String(doc.body.innerText || doc.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 6000);
+        text = [metaDesc ? ('Description: ' + metaDesc) : '', headings ? ('Headings: ' + headings) : '', bodyTxt].filter(Boolean).join('\n').slice(0, 6500);
       }
     }catch(_){}
     if(!text && tab.bfCache && tab.bfCache.has(tab.url)){
@@ -134,9 +137,10 @@ PB.register('AskGemini', {
     const clearBtn = document.getElementById('gemini-clear-btn');
     if(btn) btn.addEventListener('click', () => this.toggle());
     if(closeBtn) closeBtn.addEventListener('click', () => this.toggle(false));
+    const emptyTpl = document.getElementById('gemini-empty')?.outerHTML || '<div id="gemini-empty" class="gemini-empty"><div class="gemini-empty-title">Ask Gemini</div></div>';
     if(clearBtn) clearBtn.addEventListener('click', () => {
       const list = document.getElementById('gemini-messages');
-      if(list) list.innerHTML = '<div id="gemini-empty" class="gemini-empty">Ask Gemini to summarize this page, explain concepts, or check links.</div>';
+      if(list) list.innerHTML = emptyTpl;
     });
     if(form && inp){
       form.addEventListener('submit', (e) => {
@@ -147,12 +151,15 @@ PB.register('AskGemini', {
         this.ask(v);
       });
     }
-    document.querySelectorAll('.gemini-chip').forEach(ch => {
-      ch.addEventListener('click', () => {
+    const msgList = document.getElementById('gemini-messages');
+    if(msgList){
+      msgList.addEventListener('click', (e) => {
+        const ch = e.target.closest('.gemini-chip');
+        if(!ch) return;
         const p = ch.getAttribute('data-prompt');
         if(p) this.ask(p);
       });
-    });
+    }
     const enabled = store.get('s.gemini_on', true);
     if(btn) btn.style.display = enabled ? '' : 'none';
   }

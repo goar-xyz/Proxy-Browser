@@ -23,6 +23,12 @@ function renderTabSwitcher(){
 function syncMenuControls(){
   if($('#incog-check'))$('#incog-check').textContent=state.incognito?'ON':'';
   if($('#desktop-check'))$('#desktop-check').textContent=state.settings.desktop?'ON':'';
+  const mqBack=document.getElementById('mq-back');
+  const mqFwd=document.getElementById('mq-fwd');
+  const topBack=document.getElementById('top-back');
+  const topFwd=document.getElementById('top-fwd');
+  if(mqBack && topBack) mqBack.disabled = topBack.disabled;
+  if(mqFwd && topFwd) mqFwd.disabled = topFwd.disabled;
   const menuUa = document.getElementById('menu-ua-select');
   const setUa = document.getElementById('set-ua-preset');
   if(menuUa && setUa){
@@ -66,6 +72,11 @@ async function handleMenuAction(action){
     case 'media-hub':openMediaModal();break;
     case 'downloads':openDownloads();break;
     case 'history':openHistory();break;
+    case 'delete-data':{
+      const clr=document.getElementById('set-clear');
+      if(clr) clr.click();
+      break;
+    }
     case 'bookmarks':openBookmarks();break;
     case 'cookies':openCookies();break;
     case 'share':doShare();break;
@@ -690,6 +701,40 @@ bindSwitch('#set-clip-guard', on => { state.settings.clipboardGuard = on; store.
     menuUa.addEventListener('change', () => {
       setUa.value = menuUa.value;
       setUa.dispatchEvent(new Event('change'));
+    });
+  }
+})();
+
+(function bindChromeMenuQuickAndSettingsSearch(){
+  const mqBack = document.getElementById('mq-back');
+  const mqFwd = document.getElementById('mq-fwd');
+  const mqBmk = document.getElementById('mq-bmk');
+  const mqDl = document.getElementById('mq-dl');
+  const mqReload = document.getElementById('mq-reload');
+  if(mqBack) mqBack.onclick = () => { closeMenu(); const b = document.getElementById('top-back'); if(b && !b.disabled) b.click(); };
+  if(mqFwd) mqFwd.onclick = () => { closeMenu(); const b = document.getElementById('top-fwd'); if(b && !b.disabled) b.click(); };
+  if(mqBmk) mqBmk.onclick = () => { closeMenu(); const b = document.getElementById('bookmark-star-btn'); if(b) b.click(); };
+  if(mqDl) mqDl.onclick = () => { closeMenu(); if(typeof openDownloads === 'function') openDownloads(); };
+  if(mqReload) mqReload.onclick = () => { closeMenu(); const b = document.getElementById('reload-btn'); if(b) b.click(); };
+
+  const setSearch = document.getElementById('settings-search');
+  if(setSearch){
+    setSearch.addEventListener('input', () => {
+      const q = setSearch.value.trim().toLowerCase();
+      document.querySelectorAll('#settings-page .section').forEach(sec => {
+        if(sec.id === 'dev-section' && sec.style.display === 'none') return;
+        let vis = 0;
+        sec.querySelectorAll('.row').forEach(row => {
+          if(row.style.display === 'none' && !row.dataset.pbSearchHid) return;
+          const txt = (row.textContent || '').toLowerCase();
+          const match = !q || txt.includes(q);
+          row.style.display = match ? '' : 'none';
+          if(!match) row.dataset.pbSearchHid = '1';
+          else delete row.dataset.pbSearchHid;
+          if(match) vis++;
+        });
+        sec.style.display = vis > 0 ? '' : 'none';
+      });
     });
   }
 })();
