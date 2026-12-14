@@ -1,9 +1,8 @@
 "use strict";
 
-/* ===================== MODULE: PB.AskGemini (Real Gemini Side Panel: Chrome Gemini Nano + Live gemini.google.com) ===================== */
+/* ===================== MODULE: PB.AskGemini (Chrome Gemini Nano + Google AI Mode udm=50 Side Panel) ===================== */
 PB.register('AskGemini', {
   openState: false,
-  liveLoaded: false,
   messages: [],
   busy: false,
 
@@ -17,12 +16,8 @@ PB.register('AskGemini', {
     if(btn) btn.classList.toggle('active', this.openState);
     if(this.openState){
       this.refreshContextChip();
-      if(!this.hasBuiltInNano() && !this.liveLoaded){
-        this.openLiveGemini();
-      }else{
-        const inp = document.getElementById('gemini-input');
-        if(inp) setTimeout(() => inp.focus(), 60);
-      }
+      const inp = document.getElementById('gemini-input');
+      if(inp) setTimeout(() => inp.focus(), 60);
     }
   },
 
@@ -78,43 +73,36 @@ PB.register('AskGemini', {
     return div;
   },
 
-  async openLiveGemini(promptWithContext = ''){
+  async openGoogleAiMode(queryText){
     const frame = document.getElementById('gemini-live-frame');
     const msgs = document.getElementById('gemini-messages');
     const comp = document.querySelector('.gemini-composer-wrap');
     if(!frame) return;
 
-    this.liveLoaded = true;
+    const targetUrl = 'https://www.google.com/search?udm=50&ie=UTF-8&q=' + encodeURIComponent(String(queryText || '').slice(0, 1800));
     frame.style.display = 'block';
     if(msgs) msgs.style.display = 'none';
     if(comp) comp.style.display = 'none';
 
-    if(promptWithContext && navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(promptWithContext).catch(() => {});
-    }
-
-    if(frame.dataset.loaded === '1') return;
-    frame.dataset.loaded = '1';
-    frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;background:#202124;color:#9aa0a6;font:14px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">Loading Gemini…</body></html>';
+    frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;background:#202124;color:#9aa0a6;font:14px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">Loading Google AI…</body></html>';
 
     try{
       const pid = (typeof state !== 'undefined' && state.activeProfileId) || 'default';
-      const res = await workerFetch('https://gemini.google.com/app', {
+      const res = await workerFetch(targetUrl, {
         method: 'GET',
         profileId: pid,
         cookieList: (window.PB && PB.Profiles) ? PB.Profiles.getCookies(pid) : (typeof state !== 'undefined' ? state.cookieJar : []),
         cookies: true,
-        referer: 'https://gemini.google.com/'
+        referer: 'https://www.google.com/'
       });
-      const finalUrl = (res && res.finalUrl) || 'https://gemini.google.com/app';
+      const finalUrl = (res && res.finalUrl) || targetUrl;
       const rawHtml = (res && res.body) || '';
       const processed = (typeof preparePageHtml === 'function')
         ? await preparePageHtml(rawHtml, finalUrl, pid)
         : rawHtml;
       frame.srcdoc = processed;
     }catch(e){
-      frame.dataset.loaded = '';
-      frame.srcdoc = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#202124;color:#e8eaed;font:14px/1.5 system-ui;text-align:center"><h3>Unable to load Gemini</h3><p style="color:#9aa0a6">${escapeHtml(String((e && e.message) || e))}</p></body></html>`;
+      frame.srcdoc = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#202124;color:#e8eaed;font:14px/1.5 system-ui;text-align:center"><h3>Unable to load Google AI</h3><p style="color:#9aa0a6">${escapeHtml(String((e && e.message) || e))}</p></body></html>`;
     }
   },
 
@@ -155,8 +143,10 @@ PB.register('AskGemini', {
       this.messages.push({ role: 'user', text: q }, { role: 'model', text: answer });
       if(thinkingEl) thinkingEl.textContent = answer;
     }else{
-      const clipText = `${q}\n\nPage: ${ctx.title} (${ctx.url})${ctx.selection ? '\nSelected: ' + ctx.selection : ''}${ctx.text ? '\n\n' + ctx.text.slice(0, 3500) : ''}`;
-      await this.openLiveGemini(clipText);
+      const aiQuery = ctx.url && ctx.url !== 'New Tab'
+        ? `${q} ${ctx.url}${ctx.selection ? ' ' + ctx.selection.slice(0, 300) : ''}`
+        : q;
+      await this.openGoogleAiMode(aiQuery);
     }
 
     const list = document.getElementById('gemini-messages');
@@ -178,11 +168,7 @@ PB.register('AskGemini', {
       const frame = document.getElementById('gemini-live-frame');
       const msgs = document.getElementById('gemini-messages');
       const comp = document.querySelector('.gemini-composer-wrap');
-      if(frame && frame.style.display === 'block'){
-        frame.dataset.loaded = '';
-        this.openLiveGemini();
-        return;
-      }
+      if(frame) frame.style.display = 'none';
       if(msgs){
         msgs.style.display = 'flex';
         msgs.innerHTML = emptyTpl;
