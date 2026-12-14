@@ -166,6 +166,22 @@ async function init(){
   bootEngine(getWispList());
   WorkerPoolEngine.init();
   restoreTabs();
+  try{
+    const qp = new URLSearchParams(location.search);
+    if(qp.get('incognito') === '1'){
+      state.incognito = true;
+      if(typeof applyTheme === 'function') applyTheme();
+    }
+    const sharedRaw = qp.get('url') || qp.get('text') || '';
+    if(sharedRaw){
+      const m = sharedRaw.match(/https?:\/\/[^\s]+/i);
+      const targetUrl = m ? m[0] : (sharedRaw.includes('.') ? ('https://' + sharedRaw.trim()) : '');
+      if(targetUrl && typeof newTab === 'function') newTab(targetUrl);
+    }
+    if(qp.has('url') || qp.has('text') || qp.has('title') || qp.has('incognito')){
+      history.replaceState(null, '', location.pathname);
+    }
+  }catch(_){}
   SessionHarVault.init();
   if(window.PB && PB.URNetwork) PB.URNetwork.init();
   const tpSearch = document.getElementById('tp-country-search');

@@ -1,16 +1,76 @@
 // Proxy Browser Service Worker (PWABuilder Offline + Scramjet 2.1.0)
 importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet-controller@0.1.0/dist/controller.sw.js");
 
-const APP_CACHE = "pb-app-shell-v13";
+const APP_CACHE = "pb-app-shell-v14";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
+  "./proxies.html",
   "./manifest.json",
   "./css/styles.css",
   "./icon-192.png",
-  "./icon-512.png"
+  "./icon-512.png",
+  "./icon.svg"
 ];
-const OFFLINE_HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline - Proxy Browser</title><style>body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#0b0f17;color:#e8eaed;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;text-align:center;padding:24px}.box{max-width:360px}button{margin-top:14px;padding:10px 20px;border-radius:999px;border:0;background:#8ab4f8;color:#0b0f17;font-weight:600;cursor:pointer}</style></head><body><div class="box"><h2>You're Offline</h2><p>Proxy Browser couldn't reach the network. Check your connection and retry.</p><button onclick="location.reload()">Retry</button></div></body></html>`;
+function _escErr(s) {
+  return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function _buildChromeErrorPage(rawUrl, errText, isOffline) {
+  let targetUrl = rawUrl || "";
+  try {
+    if (self.$scramjetController && typeof self.$scramjetController.decodeUrl === "function") {
+      targetUrl = self.$scramjetController.decodeUrl(rawUrl) || rawUrl;
+    }
+  } catch (_) {}
+  let host = targetUrl;
+  try { host = new URL(targetUrl).hostname || targetUrl; } catch (_) {}
+  const raw = String(errText || "");
+  const isTls = /tls handshake|ssl|unexpectedeof|eof/i.test(raw);
+  const errCode = isOffline
+    ? "ERR_INTERNET_DISCONNECTED"
+    : (isTls ? "ERR_SSL_PROTOCOL_ERROR" : (/timeout|timed out/i.test(raw) ? "ERR_CONNECTION_TIMED_OUT" : "ERR_CONNECTION_CLOSED"));
+  const title = isOffline ? "No internet" : "This site can\u2019t be reached";
+  const subtitle = isOffline
+    ? "Try checking your network cables, modem, or Wi-Fi connection."
+    : (isTls
+      ? `<strong>${_escErr(host)}</strong> unexpectedly closed the connection during the TLS handshake.`
+      : `<strong>${_escErr(host)}</strong> unexpectedly closed the connection.`);
+
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${_escErr(host || "Error")}</title>
+<style>
+:root{color-scheme:dark light;--bg:#202124;--fg:#e8eaed;--fg2:#9aa0a6;--btn:#8ab4f8;--btn-fg:#202124;--btn2:#303134;--border:#3c4043}
+@media(prefers-color-scheme:light){:root{--bg:#fff;--fg:#202124;--fg2:#5f6368;--btn:#1a73e8;--btn-fg:#fff;--btn2:#f1f3f4;--border:#dadce0}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:12vh 24px 32px}
+.wrap{width:100%;max-width:600px}
+.ico{width:48px;height:48px;color:var(--fg2);margin-bottom:24px}
+h1{margin:0 0 12px;font-size:24px;font-weight:500;letter-spacing:-.2px}
+p{margin:0 0 14px;color:var(--fg2);font-size:15px}
+p strong{color:var(--fg);font-weight:500}
+.try{margin:0 0 22px;padding-left:20px;color:var(--fg2);font-size:14px}
+.try li{margin:4px 0}
+.code{font-size:12px;color:var(--fg2);margin-bottom:28px;letter-spacing:.3px}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.btn-primary{background:var(--btn);color:var(--btn-fg);border:0;border-radius:999px;padding:9px 22px;font:500 14px/1 inherit;cursor:pointer}
+.btn-secondary{background:transparent;color:var(--btn);border:1px solid var(--border);border-radius:999px;padding:8px 18px;font:500 14px/1 inherit;cursor:pointer}
+.details{margin-top:24px;padding:12px 14px;border-radius:8px;background:var(--btn2);border:1px solid var(--border);color:var(--fg2);font:12px/1.5 ui-monospace,monospace;word-break:break-word;display:none}
+.details.on{display:block}
+</style></head><body><main class="wrap">
+<svg class="ico" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6h14l10 10v24a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M28 6v10h10"/><circle cx="20" cy="24" r="1.3" fill="currentColor" stroke="none"/><circle cx="28" cy="24" r="1.3" fill="currentColor" stroke="none"/><path d="M19 33c2-2.2 8-2.2 10 0"/></svg>
+<h1>${title}</h1>
+<p>${subtitle}</p>
+<ul class="try"><li>Checking the connection or switching proxy location</li><li>Reloading the page in a moment</li></ul>
+<div class="code">${errCode}</div>
+<div class="actions">
+  <button class="btn-primary" onclick="location.reload()">Reload</button>
+  ${raw ? `<button class="btn-secondary" onclick="document.getElementById('d').classList.toggle('on')">Details</button>` : ""}
+</div>
+${raw ? `<pre id="d" class="details">${_escErr(raw)}</pre>` : ""}
+</main></body></html>`;
+}
+
+const OFFLINE_HTML = _buildChromeErrorPage("", "", true);
 
 const HAR_BC = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pb-har") : null;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -98,10 +158,23 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (self.$scramjetController && self.$scramjetController.shouldRoute(event)) {
     const startedAt = Date.now();
+    const isNav = event.request.mode === "navigate" || event.request.destination === "document";
     event.respondWith(
-      Promise.resolve(self.$scramjetController.route(event)).then((res) => {
+      Promise.resolve(self.$scramjetController.route(event)).then(async (res) => {
         if (!res) return res;
         event.waitUntil(_emitSwHar(event.request, res, startedAt));
+        if (isNav && res.status >= 500) {
+          try {
+            const txt = await res.clone().text();
+            if (/Internal Service Worker Error|Hyper client:|tls handshake eof|UnexpectedEof/i.test(txt)) {
+              return new Response(_buildChromeErrorPage(event.request.url, txt, false), {
+                status: res.status,
+                statusText: res.statusText || "Connection Error",
+                headers: { "Content-Type": "text/html;charset=utf-8", "Referrer-Policy": "no-referrer" }
+              });
+            }
+          } catch (_) {}
+        }
         if (NULL_BODY_STATUSES.has(res.status)) return res;
         try {
           const h = new Headers(res.headers);
@@ -109,6 +182,15 @@ self.addEventListener("fetch", (event) => {
           h.set("X-Content-Type-Options", "nosniff");
           return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
         } catch (_) { return res; }
+      }).catch((err) => {
+        if (isNav) {
+          return new Response(_buildChromeErrorPage(event.request.url, String((err && err.message) || err || "Connection failed"), false), {
+            status: 502,
+            statusText: "Connection Error",
+            headers: { "Content-Type": "text/html;charset=utf-8", "Referrer-Policy": "no-referrer" }
+          });
+        }
+        return Response.error();
       })
     );
     return;
@@ -137,4 +219,23 @@ self.addEventListener("fetch", (event) => {
       return Response.error();
     }
   })());
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener("sync", () => {});
+self.addEventListener("periodicsync", () => {});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      if (clients.length) return clients[0].focus();
+      return self.clients.openWindow("./index.html");
+    })
+  );
 });
