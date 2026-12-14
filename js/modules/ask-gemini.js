@@ -1,8 +1,9 @@
 "use strict";
 
-/* ===================== MODULE: PB.AskGemini (Real Gemini 2.5 Flash + Chrome Gemini Nano Side Panel) ===================== */
+/* ===================== MODULE: PB.AskGemini (Real Gemini Side Panel: Chrome Gemini Nano + Live gemini.google.com) ===================== */
 PB.register('AskGemini', {
   openState: false,
+  liveLoaded: false,
   messages: [],
   busy: false,
 
@@ -16,9 +17,18 @@ PB.register('AskGemini', {
     if(btn) btn.classList.toggle('active', this.openState);
     if(this.openState){
       this.refreshContextChip();
-      const inp = document.getElementById('gemini-input');
-      if(inp) setTimeout(() => inp.focus(), 60);
+      if(!this.hasBuiltInNano() && !this.liveLoaded){
+        this.openLiveGemini();
+      }else{
+        const inp = document.getElementById('gemini-input');
+        if(inp) setTimeout(() => inp.focus(), 60);
+      }
     }
+  },
+
+  hasBuiltInNano(){
+    return (typeof LanguageModel !== 'undefined' && typeof LanguageModel.create === 'function') ||
+           !!(window.ai && window.ai.languageModel && typeof window.ai.languageModel.create === 'function');
   },
 
   getPageContext(){
@@ -68,34 +78,44 @@ PB.register('AskGemini', {
     return div;
   },
 
-  renderKeyPrompt(container){
-    if(!container) return;
-    container.innerHTML = '';
-    const msg = document.createElement('div');
-    msg.textContent = 'Enter your Google Gemini API key to use Gemini 2.5 Flash:';
-    msg.style.marginBottom = '8px';
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:6px;align-items:center;';
-    const inp = document.createElement('input');
-    inp.type = 'password';
-    inp.placeholder = 'AIza…';
-    inp.style.cssText = 'flex:1;min-width:0;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:12px inherit;outline:none;';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn primary btn-sm';
-    btn.textContent = 'Save';
-    btn.onclick = () => {
-      const k = inp.value.trim();
-      if(!k) return;
-      store.set('s.gemini_key', k);
-      const setInp = document.getElementById('set-gemini-key');
-      if(setInp) setInp.value = k;
-      container.textContent = 'Gemini API key saved. Ask your question again.';
-    };
-    row.appendChild(inp);
-    row.appendChild(btn);
-    container.appendChild(msg);
-    container.appendChild(row);
+  async openLiveGemini(promptWithContext = ''){
+    const frame = document.getElementById('gemini-live-frame');
+    const msgs = document.getElementById('gemini-messages');
+    const comp = document.querySelector('.gemini-composer-wrap');
+    if(!frame) return;
+
+    this.liveLoaded = true;
+    frame.style.display = 'block';
+    if(msgs) msgs.style.display = 'none';
+    if(comp) comp.style.display = 'none';
+
+    if(promptWithContext && navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(promptWithContext).catch(() => {});
+    }
+
+    if(frame.dataset.loaded === '1') return;
+    frame.dataset.loaded = '1';
+    frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;background:#202124;color:#9aa0a6;font:14px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">Loading Gemini…</body></html>';
+
+    try{
+      const pid = (typeof state !== 'undefined' && state.activeProfileId) || 'default';
+      const res = await workerFetch('https://gemini.google.com/app', {
+        method: 'GET',
+        profileId: pid,
+        cookieList: (window.PB && PB.Profiles) ? PB.Profiles.getCookies(pid) : (typeof state !== 'undefined' ? state.cookieJar : []),
+        cookies: true,
+        referer: 'https://gemini.google.com/'
+      });
+      const finalUrl = (res && res.finalUrl) || 'https://gemini.google.com/app';
+      const rawHtml = (res && res.body) || '';
+      const processed = (typeof preparePageHtml === 'function')
+        ? await preparePageHtml(rawHtml, finalUrl, pid)
+        : rawHtml;
+      frame.srcdoc = processed;
+    }catch(e){
+      frame.dataset.loaded = '';
+      frame.srcdoc = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#202124;color:#e8eaed;font:14px/1.5 system-ui;text-align:center"><h3>Unable to load Gemini</h3><p style="color:#9aa0a6">${escapeHtml(String((e && e.message) || e))}</p></body></html>`;
+    }
   },
 
   async askBuiltInNano(sysPrompt, q){
@@ -129,52 +149,14 @@ PB.register('AskGemini', {
     const thinkingEl = this.appendMsg('assistant', 'Thinking…');
 
     const sysPrompt = `You are Gemini inside Chrome. Answer concisely, accurately, and directly based on the user's open webpage.\nCurrent tab: ${ctx.title} (${ctx.url})\n${ctx.selection ? 'Selected text: ' + ctx.selection + '\n' : ''}${ctx.text ? 'Visible page content:\n' + ctx.text.slice(0, 6000) : ''}`;
-    let answer = '';
-    let apiErr = '';
-
-    const apiKey = (store.get('s.gemini_key', '') || '').trim();
-    if(apiKey){
-      const historyContents = this.messages.slice(-8).map(m => ({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: m.text }]
-      }));
-      historyContents.push({ role: 'user', parts: [{ text: q }] });
-
-      for(const model of ['gemini-2.5-flash', 'gemini-2.0-flash']){
-        try{
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: sysPrompt }] },
-              contents: historyContents
-            })
-          });
-          const d = await r.json().catch(() => ({}));
-          if(r.ok){
-            answer = (d && d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts && d.candidates[0].content.parts.map(p => p.text || '').join('')) || '';
-            if(answer) break;
-          }else{
-            apiErr = (d && d.error && d.error.message) || (`HTTP ${r.status}`);
-          }
-        }catch(e){
-          apiErr = String((e && e.message) || e);
-        }
-      }
-    }else{
-      answer = await this.askBuiltInNano(sysPrompt, q);
-      if(!answer && thinkingEl){
-        this.renderKeyPrompt(thinkingEl);
-        this.busy = false;
-        return;
-      }
-    }
+    const answer = await this.askBuiltInNano(sysPrompt, q);
 
     if(answer){
       this.messages.push({ role: 'user', text: q }, { role: 'model', text: answer });
       if(thinkingEl) thinkingEl.textContent = answer;
-    }else if(thinkingEl){
-      thinkingEl.textContent = apiErr ? ('Gemini API Error: ' + apiErr) : 'Unable to reach Gemini. Check your API key in Settings.';
+    }else{
+      const clipText = `${q}\n\nPage: ${ctx.title} (${ctx.url})${ctx.selection ? '\nSelected: ' + ctx.selection : ''}${ctx.text ? '\n\n' + ctx.text.slice(0, 3500) : ''}`;
+      await this.openLiveGemini(clipText);
     }
 
     const list = document.getElementById('gemini-messages');
@@ -193,8 +175,19 @@ PB.register('AskGemini', {
     const emptyTpl = document.getElementById('gemini-empty')?.outerHTML || '<div id="gemini-empty" class="gemini-empty"><div class="gemini-empty-title">Ask Gemini</div></div>';
     if(clearBtn) clearBtn.addEventListener('click', () => {
       this.messages = [];
-      const list = document.getElementById('gemini-messages');
-      if(list) list.innerHTML = emptyTpl;
+      const frame = document.getElementById('gemini-live-frame');
+      const msgs = document.getElementById('gemini-messages');
+      const comp = document.querySelector('.gemini-composer-wrap');
+      if(frame && frame.style.display === 'block'){
+        frame.dataset.loaded = '';
+        this.openLiveGemini();
+        return;
+      }
+      if(msgs){
+        msgs.style.display = 'flex';
+        msgs.innerHTML = emptyTpl;
+      }
+      if(comp) comp.style.display = 'flex';
     });
     if(form && inp){
       form.addEventListener('submit', (e) => {
