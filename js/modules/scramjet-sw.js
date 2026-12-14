@@ -41,6 +41,27 @@ PB.register('ScramjetSW', {
     return new LibcurlTransport({ wisp: wispUrl });
   },
 
+  _bindReviveListeners(){
+    if(this._reviveBound) return;
+    this._reviveBound = true;
+    const syncPort = () => {
+      try{
+        if(!this.controller) return;
+        const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+        if(sw) this.controller.serviceWorkerController = sw;
+        if(typeof this.controller.setupMessagePort === 'function'){
+          this.controller.setupMessagePort();
+        }
+      }catch(_){}
+    };
+    if(navigator.serviceWorker){
+      navigator.serviceWorker.addEventListener('controllerchange', syncPort);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState === 'visible') syncPort();
+    });
+  },
+
   async init(){
     if(this.ready) return true;
     this.basePath = this.getBasePath();
@@ -63,7 +84,7 @@ PB.register('ScramjetSW', {
 
       const reg = await navigator.serviceWorker.register(this.basePath + 'sw.js', { scope: this.basePath, updateViaCache: 'none' });
       await navigator.serviceWorker.ready;
-      const activeSw = reg.active || navigator.serviceWorker.controller;
+      const activeSw = navigator.serviceWorker.controller || reg.active;
       if(!activeSw) throw new Error('Service worker registered but not active yet — reload once to activate');
 
       const wispUrl = (state.settings.customWisp && /^wss?:\/\//i.test(state.settings.customWisp))
@@ -84,6 +105,7 @@ PB.register('ScramjetSW', {
       });
 
       await this.controller.wait();
+      this._bindReviveListeners();
       this.ready = true;
       this.mode = 'scramjet-2.1-sw';
       this.lastError = null;
