@@ -44,28 +44,6 @@ A standalone, zero-install **Scramjet 2.1.0 + Wisp** Progressive Web App (PWA) b
 
 ---
 
-## Deployment
-
-### Option 1: Vercel (Recommended)
-1. Import `goar-xyz/Proxy-Browser` in **Vercel** with **Framework Preset: Other** (leave Build Command and Output Directory empty).
-2. Add your **S3-compatible storage** credentials in **Project Settings → Environment Variables** (see `.env.example`):
-
-| Variable | Example Value | Purpose |
-| :--- | :--- | :--- |
-| `S3_ENDPOINT` | `https://s3.eu-paris-1.megas4.com` | S3-compatible API endpoint |
-| `S3_REGION` | `eu-paris-1` | Bucket region |
-| `S3_BUCKET` | `proxy-browser-sessions` | Target bucket for `.pbenc` blobs |
-| `S3_PREFIX` | `sessions` | Key prefix inside bucket |
-| `S3_ACCESS_KEY_ID` | *(your rotated key)* | Server-side S3 access key |
-| `S3_SECRET_ACCESS_KEY` | *(your rotated secret)* | Server-side S3 secret key |
-
-3. Deploy. `PB.S3Sessions` automatically detects `/api/session` and keeps all S3 credentials strictly on the server.
-
-### Option 2: GitHub Pages (Static Fallback)
-1. Enable **GitHub Pages** on the `main` branch in repository **Settings → Pages**.
-2. Open `https://<user>.github.io/<repo>/` over HTTPS. Cloud sessions automatically fall back to **Client S3 / Pre-signed** mode in Settings.
-
----
 
 ## Credits & Acknowledgments
 
