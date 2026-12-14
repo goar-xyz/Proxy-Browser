@@ -3,12 +3,12 @@
 /* ===================== MODULE: PB.Profiles (Isolated Multi-Login Browser Containers) ===================== */
 PB.register('Profiles', {
   DEFAULTS: [
-    { id: 'default', name: 'Default', icon: '👤', color: '#8ab4f8', builtin: true },
-    { id: 'work', name: 'Work', icon: '💼', color: '#81c995', builtin: true },
-    { id: 'personal', name: 'Personal', icon: '🏠', color: '#f28b82', builtin: true }
+    { id: 'default', name: 'Default', icon: '', color: '#8ab4f8', builtin: true },
+    { id: 'work', name: 'Work', icon: '', color: '#81c995', builtin: true },
+    { id: 'personal', name: 'Personal', icon: '', color: '#f28b82', builtin: true }
   ],
   PALETTE: ['#8ab4f8', '#81c995', '#f28b82', '#fdd663', '#c58af9', '#78d9ec', '#fcad70'],
-  ICONS: ['👤', '💼', '🏠', '🛒', '🎮', '🧪', '🔐'],
+  ICONS: [''],
 
   list(){
     const saved = store.get('pb.profiles', null);
@@ -88,7 +88,7 @@ PB.register('Profiles', {
     const prof = {
       id,
       name: cleanName,
-      icon: icon || this.ICONS[idx % this.ICONS.length],
+      icon: '',
       color: color || this.PALETTE[idx % this.PALETTE.length],
       builtin: false
     };
@@ -124,16 +124,14 @@ PB.register('Profiles', {
   },
 
   renderUI(){
-    const btn = document.getElementById('toolbar-profile-btn');
-    const dot = document.getElementById('tprof-dot');
-    const lbl = document.getElementById('tprof-label');
+    const dot = document.getElementById('menu-prof-dot');
+    const lbl = document.getElementById('menu-prof-label');
     const listEl = document.getElementById('toolbar-profile-list');
     const activeTab = (typeof getActiveTab === 'function') ? getActiveTab() : null;
     const activePid = (activeTab && activeTab.profileId) ? activeTab.profileId : this.getActiveId();
     const cur = this.get(activePid);
     if(dot) dot.style.background = cur.color || '#8ab4f8';
     if(lbl) lbl.textContent = cur.name;
-    if(btn) btn.title = 'Container Profile: ' + cur.name + ' (isolated cookies & storage)';
     if(!listEl) return;
 
     listEl.innerHTML = '';
@@ -149,12 +147,12 @@ PB.register('Profiles', {
       row.className = 'proxy-option' + (isAct ? ' active' : '');
       row.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${escapeAttr(p.color)};flex-shrink:0"></span>
         <div class="meta">
-          <div class="country">${escapeHtml(p.icon + ' ' + p.name)}</div>
+          <div class="country">${escapeHtml(p.name)}</div>
           <div class="city">${tabCount} tab${tabCount===1?'':'s'} · ${cookieCount} cookie${cookieCount===1?'':'s'}</div>
           ${fpDesc ? `<div class="city" style="opacity:.78;font-size:10px">${escapeHtml(fpDesc)}</div>` : ''}
         </div>
         <div style="display:flex;gap:4px;align-items:center">
-          <button type="button" class="prof-fp-btn" title="New unique fingerprint" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:2px 5px;font-size:11px;cursor:pointer">🎲</button>
+          <button type="button" class="prof-fp-btn" title="New unique fingerprint" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:2px 5px;font-size:11px;cursor:pointer">New ID</button>
           <button type="button" class="prof-newtab-btn" title="Open new tab in ${escapeAttr(p.name)}" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:2px 6px;font-size:11px;cursor:pointer">+ Tab</button>
           ${!p.builtin ? '<button type="button" class="prof-del-btn" title="Delete profile" style="background:transparent;border:0;color:var(--text-2);cursor:pointer;font-size:13px;padding:2px 4px">×</button>' : ''}
         </div>`;
@@ -169,8 +167,7 @@ PB.register('Profiles', {
           e.stopPropagation();
           this.setActive(p.id);
           if(typeof newTab === 'function') newTab('about:blank', { profileId: p.id });
-          const dd = document.getElementById('toolbar-profile-dropdown');
-          if(dd) dd.classList.remove('on');
+          if(typeof closeMenu === 'function') closeMenu();
           return;
         }
         if(e.target.closest('.prof-del-btn')){
@@ -187,8 +184,7 @@ PB.register('Profiles', {
         }else if(typeof newTab === 'function'){
           newTab('about:blank', { profileId: p.id });
         }
-        const dd = document.getElementById('toolbar-profile-dropdown');
-        if(dd) dd.classList.remove('on');
+        if(typeof closeMenu === 'function') closeMenu();
       });
       listEl.appendChild(row);
     });
@@ -200,19 +196,15 @@ PB.register('Profiles', {
       state.activeProfileId = this.get(pid).id;
       state.cookieJar = this.getCookies(state.activeProfileId);
     }
-    const btn = document.getElementById('toolbar-profile-btn');
-    const dd = document.getElementById('toolbar-profile-dropdown');
+    const toggleBtn = document.getElementById('menu-profile-toggle');
+    const panel = document.getElementById('menu-profile-panel');
     const addBtn = document.getElementById('tprof-add-btn');
-    if(btn && dd){
-      btn.addEventListener('click', (e) => {
+    if(toggleBtn && panel){
+      toggleBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const proxyDd = document.getElementById('toolbar-proxy-dropdown');
-        if(proxyDd) proxyDd.classList.remove('on');
-        dd.classList.toggle('on');
-        if(dd.classList.contains('on')) this.renderUI();
-      });
-      document.addEventListener('click', (e) => {
-        if(!e.target.closest('#toolbar-profile-wrap')) dd.classList.remove('on');
+        const open = panel.style.display !== 'none';
+        panel.style.display = open ? 'none' : 'block';
+        if(!open) this.renderUI();
       });
     }
     if(addBtn){
@@ -230,7 +222,7 @@ PB.register('Profiles', {
             if(created){
               this.setActive(created.id);
               if(typeof newTab === 'function') newTab('about:blank', { profileId: created.id });
-              if(dd) dd.classList.remove('on');
+              if(typeof closeMenu === 'function') closeMenu();
             }
           }
         }

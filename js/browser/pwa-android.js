@@ -160,7 +160,7 @@ const AndroidPWAEngine = window.AndroidPWAEngine = {
     }catch(_){}
     const statusEl = document.getElementById('android-permissions-status');
     if(statusEl){
-      statusEl.textContent = `All ${this.permissionsMap.size} Android PWA / WebAPK permissions & hardware bridges granted ✓`;
+      statusEl.textContent = `All ${this.permissionsMap.size} Android PWA / WebAPK permissions & hardware bridges granted`;
     }
     return {
       granted: true,

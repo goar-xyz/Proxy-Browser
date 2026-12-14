@@ -73,23 +73,8 @@
     <input id="url" type="text" placeholder="Search or type URL" autocomplete="off" spellcheck="false" enterkeyhint="go">
     <button id="reader-btn" class="omni-btn" title="Toggle Reader View" style="display:none"><svg><use href="#i-reader"/></svg></button>
     <button id="bookmark-star-btn" class="omni-btn" title="Bookmark this tab"><svg><use href="#i-star"/></svg></button>
-    <button id="ask-gemini-btn" type="button" title="Ask Gemini about this page">✦ <span>Ask Gemini</span></button>
+    <button id="ask-gemini-btn" type="button" title="Ask Gemini about this page"><svg style="width:14px;height:14px;fill:currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg><span>Ask Gemini</span></button>
     <div id="omnibox-suggest"></div>
-  </div>
-
-  <!-- Multi-Login Profile Selector -->
-  <div id="toolbar-profile-wrap">
-    <button id="toolbar-profile-btn" title="Switch Container Profile">
-      <span class="dot" id="tprof-dot" style="background:#8ab4f8"></span>
-      <span id="tprof-label">Default</span>
-    </button>
-    <div id="toolbar-profile-dropdown">
-      <div class="tp-head" style="flex-wrap:wrap;gap:4px">
-        <span>Profiles (Multi-Login)</span>
-        <button id="tprof-add-btn" type="button">+ New Profile</button>
-      </div>
-      <div id="toolbar-profile-list"></div>
-    </div>
   </div>
 
   <!-- Country & Geo-Location Selector -->
@@ -103,7 +88,7 @@
       <div class="tp-head" style="flex-wrap:wrap;gap:4px">
         <span id="tp-head-status">Location</span>
         <div style="display:flex;gap:4px">
-          <button id="tp-map-btn" type="button">📍 Map</button>
+          <button id="tp-map-btn" type="button">Map</button>
           <button id="tp-import-btn" type="button">+ Import</button>
           <button id="tp-retest-btn" type="button" style="display:none">Refresh</button>
         </div>
@@ -147,7 +132,7 @@
   <div id="viewport"></div>
   <aside id="gemini-panel" aria-label="Ask Gemini Side Panel">
     <div class="gemini-head">
-      <div class="gemini-title"><span class="gemini-spark">✦</span><span>Gemini</span></div>
+      <div class="gemini-title"><span class="gemini-spark"><svg style="width:15px;height:15px;fill:currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg></span><span>Gemini</span></div>
       <div style="display:flex;gap:4px;align-items:center">
         <button id="gemini-clear-btn" class="omni-btn" type="button" title="Clear chat"><svg><use href="#i-trash"/></svg></button>
         <button id="gemini-close-btn" class="omni-btn" type="button" title="Close Gemini"><svg><use href="#i-close"/></svg></button>
@@ -181,7 +166,7 @@
         <div id="pb-popup-title">Popup Window</div>
         <div id="pb-popup-url">about:blank</div>
       </div>
-      <span id="pb-popup-profile" class="pb-popup-prof">👤 Default</span>
+      <span id="pb-popup-profile" class="pb-popup-prof">Default</span>
       <button id="pb-popup-tab-btn" type="button" title="Open as Tab">↗ Tab</button>
       <button id="pb-popup-close" type="button" title="Close Popup"><svg><use href="#i-close"/></svg></button>
     </div>
@@ -216,7 +201,30 @@
     <button class="menu-item" data-action="downloads"><span class="icon"><svg><use href="#i-download"/></svg></span>Downloads</button>
     <button class="menu-item" data-action="bookmarks"><span class="icon"><svg><use href="#i-star"/></svg></span>Bookmarks</button>
     <button class="menu-item" data-action="cookies"><span class="icon"><svg><use href="#i-cookie"/></svg></span>Cookie-Editor</button>
-    <button class="menu-item" data-action="location-map"><span class="icon"><svg><use href="#i-pin"/></svg></span>Location (Google Maps / GPS)</button>
+    <div class="menu-divider"></div>
+    <button class="menu-item" id="menu-profile-toggle" type="button">
+      <span class="icon"><span id="menu-prof-dot" style="width:12px;height:12px;border-radius:50%;background:#8ab4f8;display:inline-block"></span></span>
+      <span>Profile</span>
+      <span class="badge-right" id="menu-prof-label" style="color:var(--text-2);font-weight:500">Default</span>
+    </button>
+    <div id="menu-profile-panel" style="display:none;background:var(--surface-2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--text-2)">
+        <span>Profiles</span>
+        <button id="tprof-add-btn" type="button" style="background:none;border:none;color:var(--accent);font:600 11.5px/1 inherit;cursor:pointer;padding:4px 6px;border-radius:6px">+ New Profile</button>
+      </div>
+      <div id="toolbar-profile-list" style="max-height:220px;overflow-y:auto"></div>
+    </div>
+    <button class="menu-item" data-action="location-picker" type="button">
+      <span class="icon"><span class="flag" id="menu-loc-flag" style="width:18px;height:13px;border-radius:2px;background-size:cover;background-position:center;display:inline-block"></span></span>
+      <span>Location</span>
+      <span class="badge-right" id="menu-loc-label" style="color:var(--text-2);font-weight:500">Auto</span>
+    </button>
+    <button class="menu-item" data-action="location-map"><span class="icon"><svg><use href="#i-pin"/></svg></span>Location Map (GPS)</button>
+    <div class="menu-select-row">
+      <span class="icon"><svg><use href="#i-globe"/></svg></span>
+      <span style="font-size:13.5px;color:var(--text);flex:1">User Agent</span>
+      <select id="menu-ua-select" title="Select User Agent"></select>
+    </div>
     <div class="menu-divider"></div>
     <div class="menu-zoom-row">
       <span style="font-size:13.5px;color:var(--text)">Zoom</span>
@@ -267,27 +275,24 @@
       <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <div class="label">
-            <div class="label-title">URNetwork Global Exits (30 GB Free · Auto-Session)</div>
-            <div class="label-sub" id="ur-status-sub">Initializing seamless 30 GB session…</div>
+            <div class="label-title">Global Proxy Network (88 Countries)</div>
+            <div class="label-sub" id="ur-status-sub">Connecting to proxy network…</div>
           </div>
           <button class="btn btn-sm" id="ur-refresh-btn" type="button">Refresh Countries</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <select id="ur-country-select" style="flex:1;min-width:180px;background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:8px;font:12px inherit"></select>
           <button class="btn primary btn-sm" id="ur-create-exit-btn" type="button">Connect Country</button>
-          <button class="btn btn-sm" id="ur-rotate-exit-btn" type="button">Rotate Exit</button>
+          <button class="btn btn-sm" id="ur-rotate-exit-btn" type="button">New IP</button>
         </div>
-        <details style="font-size:11.5px;color:var(--text-2)">
-          <summary style="cursor:pointer;user-select:none">Session Recovery Key (Auto-created)</summary>
-          <div id="ur-seedphrase-box" style="margin-top:6px;padding:8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font:11px/1.4 ui-monospace,monospace;word-break:break-word;user-select:all">Auto-generated on first connection</div>
-        </details>
+
       </div>
       <div class="row">
         <div class="label">
           <div class="label-title">Search Location on Map (Google Maps / OpenStreetMap)</div>
           <div class="label-sub" id="custom-loc-status">Following active location</div>
         </div>
-        <button class="btn primary btn-sm" id="settings-location-btn" type="button">📍 Set Location</button>
+        <button class="btn primary btn-sm" id="settings-location-btn" type="button">Set Location</button>
       </div>
       <div class="row">
         <div class="label">
@@ -364,7 +369,7 @@
             </optgroup>
             <option value="custom">Custom User-Agent</option>
           </select>
-          <button class="btn btn-sm" id="ua-random-btn" type="button" title="Randomize User-Agent">🎲</button>
+          <button class="btn btn-sm" id="ua-random-btn" type="button" title="Randomize User-Agent">Random</button>
         </div>
       </div>
       <div class="row">
@@ -447,7 +452,7 @@
           <div class="label-title">Unique Profile Fingerprint</div>
           <div class="label-sub" id="fp-active-desc">Coherent Canvas, WebGL, Audio &amp; Hardware identity</div>
         </div>
-        <button class="btn btn-sm" id="set-fp-regen-btn" type="button">🎲 Regenerate</button>
+        <button class="btn btn-sm" id="set-fp-regen-btn" type="button">Regenerate</button>
       </div>
       <div class="row">
         <div class="label">
@@ -670,7 +675,7 @@
     <div class="osm-map-wrap" id="osm-map-wrap" title="Click anywhere on map to place pin">
       <div class="osm-tile-layer" id="osm-tile-layer"></div>
       <iframe id="gmaps-embed-frame" style="display:none;width:100%;height:100%;border:0;pointer-events:auto"></iframe>
-      <div class="osm-pin" id="osm-pin-marker">📍</div>
+      <div class="osm-pin" id="osm-pin-marker"><svg style="width:28px;height:28px;color:#ea4335;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))"><use href="#i-pin"/></svg></div>
       <div class="osm-controls" id="osm-zoom-controls">
         <button type="button" id="osm-zoom-in" title="Zoom In">+</button>
         <button type="button" id="osm-zoom-out" title="Zoom Out">−</button>

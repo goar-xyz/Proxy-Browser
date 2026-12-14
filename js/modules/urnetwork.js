@@ -258,7 +258,7 @@ PB.register('URNetwork', {
       const proxyUrl = (pcr && (pcr.https_proxy_url || pcr.http_proxy_url)) || '';
       if(!proxyUrl) throw new Error('No proxy URL returned for this location');
 
-      this.registerProxyUrl(proxyUrl, { cc, country: countryName, city: 'URNetwork 30GB' });
+      this.registerProxyUrl(proxyUrl, { cc, country: countryName, city: 'Global Proxy' });
       if(typeof setActiveProxy === 'function') setActiveProxy(proxyUrl);
       await this.listProxies().catch(() => []);
       return { clientId: res.client_id, proxyUrl, cc, countryName };
@@ -276,13 +276,13 @@ PB.register('URNetwork', {
     state.proxyMeta.set(proxyUrl, {
       cc,
       country: meta.country || (cm && cm.name) || cc,
-      city: meta.city || (cm && cm.city) || 'URNetwork 30GB',
+      city: meta.city || (cm && cm.city) || 'Global Proxy',
       flag: cc.toLowerCase(),
       tz: (cm && cm.tz) || 'UTC',
       locale: (cm && cm.locale) || 'en-US',
       lat: (cm && cm.lat) || 0,
       lon: (cm && cm.lon) || 0,
-      ipType: 'URNetwork 30GB',
+      ipType: 'Global Proxy',
       latencyMs: null,
       score: 10,
       anonymity: 'elite'
@@ -300,7 +300,7 @@ PB.register('URNetwork', {
       if(!firstUrUrl) firstUrUrl = u;
       const m = /\(([A-Z]{2})\)/.exec(String(c.description || ''));
       const cc = m ? m[1] : 'US';
-      this.registerProxyUrl(u, { cc, city: 'URNetwork 30GB' });
+      this.registerProxyUrl(u, { cc, city: 'Global Proxy' });
     });
     if(autoActivate && firstUrUrl && typeof state !== 'undefined'){
       if(!state.activeProxy || !this.isUrProxyUrl(state.activeProxy)){
@@ -332,16 +332,8 @@ PB.register('URNetwork', {
     const claims = tok ? this.parseJwt(tok) : null;
     if(sub){
       const locCnt = this.locations.length;
-      const netProv = (this.networkStatus && this.networkStatus.online_providers)
-        ? ` · ${Number(this.networkStatus.online_providers).toLocaleString()} online providers`
-        : '';
-      const balTxt = this.balance
-        ? `${this.formatGiB(this.balance.balance_byte_count)} / ${this.formatGiB(this.balance.start_balance_byte_count || 32212254720)} free`
-        : '30.0 GB free';
-      const locTxt = locCnt ? `${locCnt} countries${netProv}` : 'Loading countries…';
-      sub.textContent = claims
-        ? `Auto-signed in (${claims.network_name || 'Guest'}) · ${balTxt} · ${locTxt}`
-        : `Initializing seamless 30 GB session · ${locTxt}`;
+      const locTxt = locCnt ? `${locCnt} countries available` : 'Loading countries…';
+      sub.textContent = claims ? `Connected · ${locTxt}` : `Connecting · ${locTxt}`;
     }
     if(seedEl){
       const sp = this.getSeedphrase();

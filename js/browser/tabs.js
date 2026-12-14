@@ -506,7 +506,7 @@ function renderBookmarksBar(){
   state.bookmarks.forEach(b=>{
     const btn=document.createElement('button');
     btn.className='bm-chip';
-    const ch=(()=>{try{return new URL(b.url).hostname.replace(/^www\./,'')[0].toUpperCase();}catch(e){return '★';}})();
+    const ch=(()=>{try{return new URL(b.url).hostname.replace(/^www\./,'')[0].toUpperCase();}catch(e){return 'W';}})();
     btn.innerHTML=`<span class="bm-fav">${escapeHtml(ch)}</span><span>${escapeHtml(b.title||b.url)}</span>`;
     btn.onclick=()=>{const tab=getActiveTab();if(tab)tab.navigate(b.url);};
     DOM.bookmarksBar.appendChild(btn);

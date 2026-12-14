@@ -20,10 +20,27 @@ function renderTabSwitcher(){
   });
 }
 
-function openMenu(){
-  DOM.menuSheet.classList.add('on');
+function syncMenuControls(){
   if($('#incog-check'))$('#incog-check').textContent=state.incognito?'ON':'';
   if($('#desktop-check'))$('#desktop-check').textContent=state.settings.desktop?'ON':'';
+  const menuUa = document.getElementById('menu-ua-select');
+  const setUa = document.getElementById('set-ua-preset');
+  if(menuUa && setUa){
+    if(!menuUa.options.length) menuUa.innerHTML = setUa.innerHTML;
+    menuUa.value = setUa.value || 'native';
+  }
+  if(window.PB && PB.Profiles) PB.Profiles.renderUI();
+  if(typeof getEffectiveGeoMeta === 'function' && typeof getFlagCssUrl === 'function'){
+    const meta = getEffectiveGeoMeta();
+    const mf = document.getElementById('menu-loc-flag');
+    const ml = document.getElementById('menu-loc-label');
+    if(mf) mf.style.backgroundImage = getFlagCssUrl(meta.cc || meta.flag);
+    if(ml) ml.textContent = meta.country || meta.cc || 'Auto';
+  }
+}
+function openMenu(){
+  DOM.menuSheet.classList.add('on');
+  syncMenuControls();
 }
 function closeMenu(){DOM.menuSheet.classList.remove('on');}
 async function handleMenuAction(action){
@@ -35,6 +52,11 @@ async function handleMenuAction(action){
       state.incognito=!state.incognito;
       applyTheme();
       break;
+    case 'location-picker':{
+      const dd=document.getElementById('toolbar-proxy-dropdown');
+      if(dd){dd.classList.add('on');if(typeof updateProxyDropdown==='function')updateProxyDropdown();const s=document.getElementById('tp-country-search');if(s)setTimeout(()=>s.focus(),40);}
+      break;
+    }
     case 'location-map':LocationStudio.open();break;
     case 'web2zip':openWeb2ZipModal(true);break;
     case 'save-html':
@@ -635,7 +657,7 @@ bindSwitch('#set-clip-guard', on => { state.settings.clipboardGuard = on; store.
     try{
       await PB.URNetwork.fetchProviderLocations(true);
       await PB.URNetwork.ensureAutoSession();
-    }catch(e){ showError('URNetwork', String(e.message || e)); }
+    }catch(e){ showError('Location', String(e.message || e)); }
   };
   const createBtn = document.getElementById('ur-create-exit-btn');
   if(createBtn) createBtn.onclick = async () => {
@@ -643,7 +665,7 @@ bindSwitch('#set-clip-guard', on => { state.settings.clipboardGuard = on; store.
     try{
       const res = await PB.URNetwork.connectCountry(locId);
       window._lastUrClientId = res && res.clientId;
-      showError('Connected', `Routing via ${res.countryName} (${res.cc}) on your free 30 GB session.`);
+      showError('Connected', `Routing via ${res.countryName} (${res.cc}).`);
     }catch(e){ showError('Connection Failed', String(e.message || e)); }
   };
   const rotBtn = document.getElementById('ur-rotate-exit-btn');
@@ -652,9 +674,22 @@ bindSwitch('#set-clip-guard', on => { state.settings.clipboardGuard = on; store.
       await PB.URNetwork.ensureAutoSession();
       const list = await PB.URNetwork.listProxies();
       const cid = window._lastUrClientId || (list[0] && list[0].client_id);
-      if(!cid){ showError('URNetwork', 'Connect a country first.'); return; }
+      if(!cid){ showError('Location', 'Connect a country first.'); return; }
       await PB.URNetwork.rotateExit(cid);
-      showError('Exit Rotated', 'Rotated exit IP successfully.');
+      showError('Exit Rotated', 'Rotated IP successfully.');
     }catch(e){ showError('Rotate Failed', String(e.message || e)); }
   };
+})();
+
+(function bindMenuUaSelect(){
+  const menuUa = document.getElementById('menu-ua-select');
+  const setUa = document.getElementById('set-ua-preset');
+  if(menuUa && setUa){
+    if(!menuUa.options.length) menuUa.innerHTML = setUa.innerHTML;
+    menuUa.value = setUa.value || 'native';
+    menuUa.addEventListener('change', () => {
+      setUa.value = menuUa.value;
+      setUa.dispatchEvent(new Event('change'));
+    });
+  }
 })();

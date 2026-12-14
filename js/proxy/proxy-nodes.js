@@ -355,7 +355,7 @@ function buildProxyOptionsList(container,onClose){
     const subParts = [];
     if(p.ipType) subParts.push(p.ipType);
     if(p.latencyMs) subParts.push(p.latencyMs + 'ms');
-    if(p.score) subParts.push('★' + p.score);
+    if(p.score) subParts.push('Score ' + p.score);
     const subText = subParts.length ? subParts.join(' · ') : (p.tz || p.cc || '');
     opt.innerHTML=`<div class="flag" style='background-image:${getFlagCssUrl(p.cc||p.flag)}'></div>
       <div class="meta"><div class="country">${escapeHtml(p.country)}${p.city ? ' · ' + escapeHtml(p.city) : ''}</div><div class="city">${escapeHtml(subText)}</div></div>
@@ -394,8 +394,7 @@ function buildProxyOptionsList(container,onClose){
   const filteredUrLocs = urLocs.filter(l => matchesQuery(l.country || l.name, l.country_code, 'URNetwork'));
   const currentMeta = isUrUrl(current) && !(state.customLocation && state.customLocation.enabled) ? getProxyDisplayMeta(current) : null;
   if(filteredUrLocs.length){
-    const balLabel = (ur && ur.balance) ? ur.formatGiB(ur.balance.balance_byte_count) : '30 GB';
-    addSectionHeader(`URNetwork Exits · ${urLocs.length} Countries (${balLabel} Free)`);
+    addSectionHeader(`Locations · ${urLocs.length} Countries`);
     filteredUrLocs.forEach(loc => {
       const cc = String(loc.country_code || 'US').toUpperCase();
       const countryName = loc.country || loc.name || cc;
@@ -404,7 +403,7 @@ function buildProxyOptionsList(container,onClose){
       opt.className = 'proxy-option' + (isAct ? ' active' : '');
       const provTxt = loc.provider_count ? `${loc.provider_count} providers` : 'Auto-exit';
       opt.innerHTML = `<div class="flag" style='background-image:${getFlagCssUrl(cc)}'></div>
-        <div class="meta"><div class="country">${escapeHtml(countryName)} (${escapeHtml(cc)})</div><div class="city">URNetwork · ${escapeHtml(provTxt)}</div></div>
+        <div class="meta"><div class="country">${escapeHtml(countryName)} (${escapeHtml(cc)})</div><div class="city">${escapeHtml(provTxt)}</div></div>
         ${isAct ? '<div class="check">' + svg('check') + '</div>' : ''}`;
       opt.onclick = async () => {
         if(ur._switching) return;
@@ -415,7 +414,7 @@ function buildProxyOptionsList(container,onClose){
           await ur.connectCountry(loc.location_id);
           if(onClose) onClose();
         }catch(e){
-          if(typeof showError === 'function') showError('URNetwork', String((e && e.message) || e));
+          if(typeof showError === 'function') showError('Location', String((e && e.message) || e));
           updateProxyDropdown();
         }
       };
@@ -461,14 +460,17 @@ function updateProxyDropdown(){
   if(dd)buildProxyOptionsList(dd,()=>dd.classList.remove('on'));
   if(DOM.tpList){
     buildProxyOptionsList(DOM.tpList,()=>DOM.tpDropdown.classList.remove('on'));
+    const menuLocFlag = document.getElementById('menu-loc-flag');
+    const menuLocLabel = document.getElementById('menu-loc-label');
+    if(menuLocFlag) menuLocFlag.style.backgroundImage = getFlagCssUrl(meta.cc||meta.flag);
+    if(menuLocLabel) menuLocLabel.textContent = meta.country || meta.cc || 'Auto';
     if(DOM.tpHeadStatus){
       const ur = (window.PB && PB.URNetwork) ? PB.URNetwork : null;
       const urCnt = (ur && Array.isArray(ur.locations)) ? ur.locations.length : 0;
-      const balTxt = (ur && ur.balance) ? ur.formatGiB(ur.balance.balance_byte_count) : '30 GB';
       if(ur && ur.isUrProxyUrl(state.activeProxy)){
-        DOM.tpHeadStatus.textContent = `${meta.country} · URNetwork (${balTxt} free · ${urCnt || 88} countries)`;
+        DOM.tpHeadStatus.textContent = `${meta.country} · ${urCnt || 88} countries`;
       }else if(urCnt){
-        DOM.tpHeadStatus.textContent = `${meta.country} · ${urCnt} URNetwork countries + fallback`;
+        DOM.tpHeadStatus.textContent = `${meta.country} · ${urCnt} countries`;
       }else{
         const _cnt = (state.proxyList && state.proxyList.length) || 0;
         const _ccs = new Set((state.proxyList||[]).map(u => (getProxyDisplayMeta(u)||{}).cc).filter(Boolean)).size;

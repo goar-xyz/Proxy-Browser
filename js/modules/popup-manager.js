@@ -78,7 +78,7 @@ PB.register('PopupManager', {
     if(urlEl) urlEl.textContent = rec.url || 'about:blank';
     if(profEl && window.PB && PB.Profiles){
       const p = PB.Profiles.get(rec.profileId);
-      profEl.textContent = p.icon + ' ' + p.name;
+      profEl.textContent = p.name;
       profEl.style.borderColor = p.color;
     }
   },
