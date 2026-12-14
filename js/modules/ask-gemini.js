@@ -1,6 +1,6 @@
 "use strict";
 
-/* ===================== MODULE: PB.AskGemini (Chrome Gemini Nano + Google AI Mode udm=50 Side Panel) ===================== */
+/* ===================== MODULE: PB.AskGemini (Chrome Gemini Nano + Direct Google AI Mode udm=50 Fetch, No Iframe) ===================== */
 PB.register('AskGemini', {
   openState: false,
   messages: [],
@@ -19,11 +19,6 @@ PB.register('AskGemini', {
       const inp = document.getElementById('gemini-input');
       if(inp) setTimeout(() => inp.focus(), 60);
     }
-  },
-
-  hasBuiltInNano(){
-    return (typeof LanguageModel !== 'undefined' && typeof LanguageModel.create === 'function') ||
-           !!(window.ai && window.ai.languageModel && typeof window.ai.languageModel.create === 'function');
   },
 
   getPageContext(){
@@ -73,37 +68,73 @@ PB.register('AskGemini', {
     return div;
   },
 
-  async openGoogleAiMode(queryText){
-    const frame = document.getElementById('gemini-live-frame');
-    const msgs = document.getElementById('gemini-messages');
-    const comp = document.querySelector('.gemini-composer-wrap');
-    if(!frame) return;
+  extractGoogleAiText(rawHtml){
+    if(!rawHtml) return '';
+    let cleaned = String(rawHtml);
+    // Strip XSSI prefix if async endpoint returns )]}'
+    cleaned = cleaned.replace(/^\)\]\}'\s*\n?/, '');
+    const doc = new DOMParser().parseFromString(cleaned, 'text/html');
+    doc.querySelectorAll('script,style,noscript,svg,header,footer,nav').forEach(el => el.remove());
 
-    const targetUrl = 'https://www.google.com/search?udm=50&ie=UTF-8&q=' + encodeURIComponent(String(queryText || '').slice(0, 1800));
-    frame.style.display = 'block';
-    if(msgs) msgs.style.display = 'none';
-    if(comp) comp.style.display = 'none';
-
-    frame.srcdoc = '<!DOCTYPE html><html><body style="margin:0;background:#202124;color:#9aa0a6;font:14px system-ui;display:flex;align-items:center;justify-content:center;height:100vh">Loading Google AI…</body></html>';
-
-    try{
-      const pid = (typeof state !== 'undefined' && state.activeProfileId) || 'default';
-      const res = await workerFetch(targetUrl, {
-        method: 'GET',
-        profileId: pid,
-        cookieList: (window.PB && PB.Profiles) ? PB.Profiles.getCookies(pid) : (typeof state !== 'undefined' ? state.cookieJar : []),
-        cookies: true,
-        referer: 'https://www.google.com/'
-      });
-      const finalUrl = (res && res.finalUrl) || targetUrl;
-      const rawHtml = (res && res.body) || '';
-      const processed = (typeof preparePageHtml === 'function')
-        ? await preparePageHtml(rawHtml, finalUrl, pid)
-        : rawHtml;
-      frame.srcdoc = processed;
-    }catch(e){
-      frame.srcdoc = `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#202124;color:#e8eaed;font:14px/1.5 system-ui;text-align:center"><h3>Unable to load Google AI</h3><p style="color:#9aa0a6">${escapeHtml(String((e && e.message) || e))}</p></body></html>`;
+    const selectors = [
+      '.Y3BBE', '.WaaZC', '.LT6XE', '.mNme1d', '.p8Jhnd',
+      '[data-attrid*="ai" i]', '[data-mg-cp]', '[data-al]'
+    ];
+    for(const sel of selectors){
+      const nodes = Array.from(doc.querySelectorAll(sel));
+      if(nodes.length){
+        const txt = nodes.map(n => (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim()).filter(t => t.length > 12).join('\n\n');
+        if(txt.length > 30) return txt.slice(0, 4000);
+      }
     }
+
+    const rso = doc.querySelector('#rso, #center_col, main');
+    if(rso){
+      const blocks = Array.from(rso.querySelectorAll('p, li, div[role="heading"], span'))
+        .map(n => (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter(t => t.length > 25 && !/^https?:\/\//i.test(t));
+      const dedup = [];
+      for(const b of blocks){
+        if(!dedup.some(x => x.includes(b) || b.includes(x))) dedup.push(b);
+        if(dedup.length >= 8) break;
+      }
+      if(dedup.length) return dedup.join('\n\n').slice(0, 4000);
+    }
+    return '';
+  },
+
+  async fetchGoogleAiMode(queryText){
+    const pid = (typeof state !== 'undefined' && state.activeProfileId) || 'default';
+    const cookieList = (window.PB && PB.Profiles) ? PB.Profiles.getCookies(pid) : (typeof state !== 'undefined' ? state.cookieJar : []);
+    const targetUrl = 'https://www.google.com/search?udm=50&ie=UTF-8&q=' + encodeURIComponent(String(queryText || '').slice(0, 1800));
+    const res = await workerFetch(targetUrl, {
+      method: 'GET',
+      profileId: pid,
+      cookieList,
+      cookies: true,
+      referer: 'https://www.google.com/'
+    });
+    const html = (res && res.body) || '';
+    let answer = this.extractGoogleAiText(html);
+
+    // Follow Google AI Mode async endpoint (/async/folwr or /async/ai_overview) if present in SSR HTML
+    if(!answer && html){
+      const m = html.match(/\/async\/(?:folwr|ai_overview|gws)[^"'\\<\s]+/i);
+      if(m && m[0]){
+        const asyncUrl = 'https://www.google.com' + m[0].replace(/\\u003d/g, '=').replace(/\\u0026/g, '&').replace(/&amp;/g, '&');
+        const res2 = await workerFetch(asyncUrl, {
+          method: 'GET',
+          profileId: pid,
+          cookieList,
+          cookies: true,
+          referer: targetUrl
+        }).catch(() => null);
+        if(res2 && res2.body){
+          answer = this.extractGoogleAiText(res2.body);
+        }
+      }
+    }
+    return answer;
   },
 
   async askBuiltInNano(sysPrompt, q){
@@ -137,18 +168,25 @@ PB.register('AskGemini', {
     const thinkingEl = this.appendMsg('assistant', 'Thinking…');
 
     const sysPrompt = `You are Gemini inside Chrome. Answer concisely, accurately, and directly based on the user's open webpage.\nCurrent tab: ${ctx.title} (${ctx.url})\n${ctx.selection ? 'Selected text: ' + ctx.selection + '\n' : ''}${ctx.text ? 'Visible page content:\n' + ctx.text.slice(0, 6000) : ''}`;
-    const answer = await this.askBuiltInNano(sysPrompt, q);
+    let answer = await this.askBuiltInNano(sysPrompt, q);
 
-    if(answer){
-      this.messages.push({ role: 'user', text: q }, { role: 'model', text: answer });
-      if(thinkingEl) thinkingEl.textContent = answer;
-    }else{
-      const aiQuery = ctx.url && ctx.url !== 'New Tab'
-        ? `${q} ${ctx.url}${ctx.selection ? ' ' + ctx.selection.slice(0, 300) : ''}`
-        : q;
-      await this.openGoogleAiMode(aiQuery);
+    if(!answer){
+      try{
+        const aiQuery = ctx.url && ctx.url !== 'New Tab'
+          ? `${q} ${ctx.url}${ctx.selection ? ' ' + ctx.selection.slice(0, 300) : ''}`
+          : q;
+        answer = await this.fetchGoogleAiMode(aiQuery);
+      }catch(e){
+        answer = 'Unable to reach Google AI Mode: ' + String((e && e.message) || e);
+      }
     }
 
+    if(!answer){
+      answer = 'Google AI Mode did not return a text summary for this query. Try rephrasing or signing in to Google in this profile.';
+    }
+
+    this.messages.push({ role: 'user', text: q }, { role: 'model', text: answer });
+    if(thinkingEl) thinkingEl.textContent = answer;
     const list = document.getElementById('gemini-messages');
     if(list) list.scrollTop = list.scrollHeight;
     this.busy = false;
@@ -165,15 +203,8 @@ PB.register('AskGemini', {
     const emptyTpl = document.getElementById('gemini-empty')?.outerHTML || '<div id="gemini-empty" class="gemini-empty"><div class="gemini-empty-title">Ask Gemini</div></div>';
     if(clearBtn) clearBtn.addEventListener('click', () => {
       this.messages = [];
-      const frame = document.getElementById('gemini-live-frame');
-      const msgs = document.getElementById('gemini-messages');
-      const comp = document.querySelector('.gemini-composer-wrap');
-      if(frame) frame.style.display = 'none';
-      if(msgs){
-        msgs.style.display = 'flex';
-        msgs.innerHTML = emptyTpl;
-      }
-      if(comp) comp.style.display = 'flex';
+      const list = document.getElementById('gemini-messages');
+      if(list) list.innerHTML = emptyTpl;
     });
     if(form && inp){
       form.addEventListener('submit', (e) => {
