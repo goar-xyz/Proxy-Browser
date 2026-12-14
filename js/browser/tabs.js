@@ -32,6 +32,8 @@ class Tab{
           const live=this.iframe.contentWindow.location.href;
           if(live&&!isSandboxContainerUrl(live)&&live!==this.url)this.navigate(live,'GET',null,true);
         }catch(e){}
+      }else if(!escaped&&window.PB&&PB.Diagnostics){
+        PB.Diagnostics.scheduleTabCheck(this);
       }
     });
   }

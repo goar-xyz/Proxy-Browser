@@ -44,6 +44,16 @@ const SelfHealingSupervisor = {
     if(state.settings.customCaPem) applyCustomCaPem(state.settings.customCaPem);
   },
 
+  recoverBlankTab(tab){
+    if(!tab || !tab.url || tab.url === 'about:blank') return false;
+    this.healEvents++;
+    this.rotateToNextHealthyProxy();
+    try{
+      tab.navigate(tab.url, 'GET', null, false);
+      return true;
+    }catch(_){ return false; }
+  },
+
   rotateToNextHealthyProxy(){
     const healthy = [];
     state.proxyResults.forEach((v, k) => {

@@ -1,7 +1,7 @@
 // Proxy Browser Service Worker (PWABuilder Offline + Scramjet 2.1.0)
 importScripts("https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet-controller@0.1.0/dist/controller.sw.js");
 
-const APP_CACHE = "pb-app-shell-v21";
+const APP_CACHE = "pb-app-shell-v22";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -118,19 +118,13 @@ function _emitSwHar(req, res, startedAt) {
       return Promise.resolve();
     }
 
-    const clone = res.clone();
-    if (isText) {
-      return clone.text().then((t) => post(t.slice(0, 1000000), false)).catch(() => post("", false));
+    const contentLen = parseInt(resHeaders["content-length"] || "0", 10) || 0;
+    if (!isText || contentLen > 250000) {
+      post("", false);
+      return Promise.resolve();
     }
-    return clone.arrayBuffer().then((buf) => {
-      if (buf.byteLength > 1000000) return post("", false);
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 8192) {
-        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-      }
-      post(btoa(bin), true);
-    }).catch(() => post("", false));
+    const clone = res.clone();
+    return clone.text().then((t) => post(t.slice(0, 250000), false)).catch(() => post("", false));
   } catch (_) {
     return Promise.resolve();
   }

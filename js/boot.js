@@ -64,6 +64,7 @@ async function init(){
   })();
   PB.CapacitorBridge.init();
   if(PB.AndroidBridge) PB.AndroidBridge.init();
+  if(PB.Diagnostics) PB.Diagnostics.init();
   if(PB.Fingerprint) PB.Fingerprint.init();
   if(PB.Profiles) PB.Profiles.init();
   if(PB.JsSandbox) PB.JsSandbox.init();
@@ -80,23 +81,27 @@ async function init(){
   /* Ziptie-style Capture-Phase Keyboard Guard + 100ms DocumentFragment Batch Flusher */
   window.PBBatchDOM = window.PBBatchDOM || {
     queues: new Map(),
+    _scheduled: false,
     enqueue(container, node){
       if(!container || !node) return;
       let q = this.queues.get(container);
       if(!q){ q = document.createDocumentFragment(); this.queues.set(container, q); }
       q.appendChild(node);
+      if(!this._scheduled){
+        this._scheduled = true;
+        setTimeout(() => this.flush(), 50);
+      }
     },
-    start(){
-      if(this._timer) return;
-      this._timer = setInterval(() => {
-        for(const [container, frag] of this.queues.entries()){
-          if(frag && frag.childNodes.length){
-            container.appendChild(frag);
-            container.scrollTop = container.scrollHeight;
-          }
+    flush(){
+      this._scheduled = false;
+      for(const [container, frag] of this.queues.entries()){
+        if(frag && frag.childNodes.length){
+          container.appendChild(frag);
+          container.scrollTop = container.scrollHeight;
         }
-      }, 100);
-    }
+      }
+    },
+    start(){}
   };
   window.PBBatchDOM.start();
 

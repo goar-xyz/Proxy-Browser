@@ -507,7 +507,7 @@
     </div>
     <div class="section" id="dev-section" style="display:none">
       <h3>Developer</h3>
-      <div class="row" style="display:none;flex-direction:column;align-items:stretch;gap:8px">
+      <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="label">
             <div class="label-title">Session &amp; Full HAR 1.2 Vault</div>
@@ -522,6 +522,13 @@
           </div>
         </div>
         <div id="saved-sessions-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto;padding-top:4px"></div>
+      </div>
+      <div class="row">
+        <div class="label">
+          <div class="label-title">Runtime Diagnostics (Web Vitals &amp; Blank-Screen Guard)</div>
+          <div class="label-sub" id="dev-diagnostics-sub">Collecting local performance &amp; error metrics…</div>
+        </div>
+        <button class="btn btn-sm" id="dev-diagnostics-clear" type="button" onclick="if(window.PB&&PB.Diagnostics)PB.Diagnostics.clear()">Reset</button>
       </div>
       <div class="row">
         <div class="label"><div class="label-title">Hide Developer Section</div><div class="label-sub">Tap About Browser 5 times to unlock again</div></div>
@@ -878,6 +885,7 @@
   <script src="./js/modules/s3-sessions.js"></script>
   <script src="./js/modules/capacitor-bridge.js"></script>
   <script src="./js/modules/android-bridge.js"></script>
+  <script src="./js/modules/rum-diagnostics.js"></script>
   <script src="./js/modules/sync.js"></script>
   <script src="./js/modules/split-view.js"></script>
   <script src="./js/modules/palette.js"></script>

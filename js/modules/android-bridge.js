@@ -1,20 +1,32 @@
 "use strict";
 
-/* ===================== MODULE: PB.AndroidBridge (Seamless On-Device Android SDK Bridge) ===================== */
+/* ===================== MODULE: PB.AndroidBridge (Seamless On-Device Android / HarmonyOS SDK & MessagePort Bridge) ===================== */
 PB.register('AndroidBridge', {
   available: false,
-  mode: 'none', // 'sdk-bridge' | 'capacitor' | 'webview' | 'twa' | 'none'
+  mode: 'none', // 'sdk-bridge' | 'port' | 'capacitor' | 'webview' | 'twa' | 'none'
+  osType: 'unknown', // 'Android' | 'iOS' | 'HarmonyOS' | 'unknown'
   isAndroidWebView: false,
   isTWA: false,
+  webviewPort: null,
+  _messageEvents: {},
+  _readyCallbacks: [],
   pending: new Map(),
   _reqSeq: 1,
 
   detect(){
-    const ua = navigator.userAgent || '';
-    this.isAndroidWebView = /Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || /Version\/\d+\.\d+.*Chrome/i.test(ua));
+    const ua = navigator.userAgent || navigator.vendor || '';
+    if(/harmonyos|OpenHarmony/i.test(ua)) this.osType = 'HarmonyOS';
+    else if(/ipad|iphone|ipod/i.test(ua) && !window.MSStream) this.osType = 'iOS';
+    else if(/android/i.test(ua)) this.osType = 'Android';
+    else this.osType = 'unknown';
+
+    this.isAndroidWebView = /Android|HarmonyOS|OpenHarmony/i.test(ua) && (/;\s*wv\)/i.test(ua) || /Version\/\d+\.\d+.*Chrome/i.test(ua));
     this.isTWA = document.referrer.startsWith('android-app://');
 
-    if(window.AndroidSdkBridge && typeof window.AndroidSdkBridge.request === 'function'){
+    if(this.webviewPort){
+      this.available = true;
+      this.mode = 'port';
+    }else if(window.AndroidSdkBridge && typeof window.AndroidSdkBridge.request === 'function'){
       this.available = true;
       this.mode = 'sdk-bridge';
     }else if(window.PB && PB.CapacitorBridge && PB.CapacitorBridge.hasNativeHttp){
@@ -33,9 +45,64 @@ PB.register('AndroidBridge', {
     return {
       available: this.available,
       mode: this.mode,
+      osType: this.osType,
       isAndroidWebView: this.isAndroidWebView,
       isTWA: this.isTWA
     };
+  },
+
+  _bindPortHandshake(){
+    if(this._portBound) return;
+    this._portBound = true;
+    window.addEventListener('message', (event) => {
+      if(!event || event.data !== '__init_alr_port__') return;
+      const port = event.ports && event.ports[0];
+      if(!port) return;
+      port.onmessage = (msg) => this._handlePortMessage(msg && msg.data);
+      this.webviewPort = port;
+      this.available = true;
+      this.mode = 'port';
+      while(this._readyCallbacks.length){
+        const cb = this._readyCallbacks.shift();
+        try{ cb(); }catch(_){}
+      }
+    });
+  },
+
+  _handlePortMessage(raw){
+    let resp = raw;
+    if(typeof raw === 'string'){
+      try{ resp = JSON.parse(raw); }catch(_){ return; }
+    }
+    if(!resp || typeof resp !== 'object') return;
+    const id = resp.callback_id || resp.id;
+    if(id && this.pending.has(id)){
+      const entry = this.pending.get(id);
+      this.pending.delete(id);
+      clearTimeout(entry.timer);
+      if(resp.error) entry.reject(new Error(String(resp.error)));
+      else entry.resolve(resp.data !== undefined ? resp.data : resp);
+    }
+    if(resp.type && this._messageEvents[resp.type]){
+      this._messageEvents[resp.type].forEach((cb) => {
+        try{ cb(resp.data); }catch(_){}
+      });
+    }
+  },
+
+  onNativeMessage(type, callback){
+    if(typeof callback !== 'function') return;
+    if(!this._messageEvents[type]) this._messageEvents[type] = [];
+    this._messageEvents[type].push(callback);
+  },
+
+  onNativeReady(callback){
+    if(typeof callback !== 'function') return;
+    if(this.webviewPort || this.available || this.osType === 'iOS'){
+      callback();
+      return;
+    }
+    this._readyCallbacks.push(callback);
   },
 
   // Called by AndroidSdkBridge via WebView.evaluateJavascript("window.__pbAndroidResolve(...)")
@@ -52,7 +119,7 @@ PB.register('AndroidBridge', {
   },
 
   async request({ url, method = 'GET', headers = {}, body = null, wantBinary = false, timeoutMs = 15000 }){
-    if(this.mode !== 'sdk-bridge' || !window.AndroidSdkBridge){
+    if(this.mode !== 'sdk-bridge' && this.mode !== 'port'){
       throw new Error('AndroidSdkBridge not attached');
     }
     const id = 'pb_and_' + (this._reqSeq++);
@@ -70,6 +137,8 @@ PB.register('AndroidBridge', {
 
     const reqPayload = JSON.stringify({
       id,
+      callback_id: id,
+      type: 'http_request',
       url,
       method: String(method || 'GET').toUpperCase(),
       headers: headers || {},
@@ -85,7 +154,13 @@ PB.register('AndroidBridge', {
       }, timeoutMs + 1000);
       this.pending.set(id, { resolve, reject, timer });
       try{
-        window.AndroidSdkBridge.request(reqPayload);
+        if(this.webviewPort){
+          this.webviewPort.postMessage(reqPayload);
+        }else if(window.AndroidSdkBridge){
+          window.AndroidSdkBridge.request(reqPayload);
+        }else{
+          throw new Error('No native bridge available');
+        }
       }catch(err){
         this.pending.delete(id);
         clearTimeout(timer);
@@ -150,10 +225,11 @@ PB.register('AndroidBridge', {
 
   init(){
     window.__pbAndroidResolve = (id, payload) => this._resolve(id, payload);
+    this._bindPortHandshake();
     const info = this.detect();
-    if(info.mode === 'sdk-bridge'){
+    if(info.mode === 'sdk-bridge' || info.mode === 'port'){
       const el = document.getElementById('sw-engine-status-sub');
-      if(el) el.textContent = 'Active: On-Device Android SDK Bridge (Zero-CORS Native TLS + CookieManager)';
+      if(el) el.textContent = 'Active: On-Device Native Bridge (Zero-CORS TLS + CookieManager)';
     }
     return info;
   }
