@@ -561,22 +561,152 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
     }
   }catch(_){}
 
-  // 2. Real-Time Stream & WebSocket Passthrough (for ChatGPT SSE/WebSockets & live chats)
+  // 2. Modern WebSocket API (RFC 6455, http/https/relative URLs, options.protocols, bfcache pagehide close & WebSocketStream)
   try{
+    var _resolveWsUrl = function(wsUrl){
+      var raw = String(wsUrl || '');
+      if(/^wss?:\/\//i.test(raw)) return raw;
+      try{
+        var base = (typeof _activeBaseUrl === 'string' && _activeBaseUrl) ? _activeBaseUrl : BASE_URL;
+        return new URL(raw, base).href.replace(/^http/i, 'ws');
+      }catch(_){ return raw; }
+    };
+    var _openWebSockets = new Set();
     var _OrigWebSocket = window.WebSocket;
     if(_OrigWebSocket){
-      window.WebSocket = function(wsUrl, protocols){
-        var absWs = String(wsUrl || '');
-        if(!/^(wss?|ws):\/\//i.test(absWs)){
-          try{ absWs = new URL(absWs, BASE_URL).href.replace(/^http/i, 'ws'); }catch(_){}
+      window.WebSocket = function(wsUrl, protocolsOrOpts){
+        var absWs = _resolveWsUrl(wsUrl);
+        var protos = protocolsOrOpts;
+        if(protocolsOrOpts && typeof protocolsOrOpts === 'object' && !Array.isArray(protocolsOrOpts) && 'protocols' in protocolsOrOpts){
+          protos = protocolsOrOpts.protocols;
         }
-        return protocols ? new _OrigWebSocket(absWs, protocols) : new _OrigWebSocket(absWs);
+        var ws = (protos !== undefined) ? new _OrigWebSocket(absWs, protos) : new _OrigWebSocket(absWs);
+        _openWebSockets.add(ws);
+        try{
+          ws.addEventListener('close', function(){ _openWebSockets.delete(ws); });
+          ws.addEventListener('error', function(){ _openWebSockets.delete(ws); });
+        }catch(_){}
+        return ws;
       };
       window.WebSocket.prototype = _OrigWebSocket.prototype;
       window.WebSocket.CONNECTING = _OrigWebSocket.CONNECTING;
       window.WebSocket.OPEN = _OrigWebSocket.OPEN;
       window.WebSocket.CLOSING = _OrigWebSocket.CLOSING;
       window.WebSocket.CLOSED = _OrigWebSocket.CLOSED;
+      window.addEventListener('pagehide', function(){
+        _openWebSockets.forEach(function(ws){
+          try{ if(ws && ws.readyState === _OrigWebSocket.OPEN) ws.close(1001, 'pagehide'); }catch(_){}
+        });
+        _openWebSockets.clear();
+      });
+    }
+
+    var _OrigWSS = window.WebSocketStream;
+    if(_OrigWSS){
+      window.WebSocketStream = function(wsUrl, options){
+        return new _OrigWSS(_resolveWsUrl(wsUrl), options);
+      };
+      window.WebSocketStream.prototype = _OrigWSS.prototype;
+    }else if(_OrigWebSocket && typeof ReadableStream === 'function' && typeof WritableStream === 'function'){
+      window.WebSocketStream = function(wsUrl, options){
+        options = options || {};
+        var absWs = _resolveWsUrl(wsUrl);
+        var protos = options.protocols;
+        var signal = options.signal;
+        var ws = null;
+        var resolveOpened, rejectOpened, resolveClosed, rejectClosed;
+        var openedSettled = false, closedSettled = false;
+        this.url = absWs;
+        this.opened = new Promise(function(res, rej){ resolveOpened = res; rejectOpened = rej; });
+        this.closed = new Promise(function(res, rej){ resolveClosed = res; rejectClosed = rej; });
+        this.close = function(closeInfo){
+          closeInfo = closeInfo || {};
+          try{
+            if(ws && ws.readyState < 2){
+              if(closeInfo.closeCode !== undefined) ws.close(closeInfo.closeCode, closeInfo.reason || '');
+              else ws.close();
+            }
+          }catch(_){}
+        };
+        if(signal && signal.aborted){
+          var abortErr = new DOMException('The operation was aborted.', 'AbortError');
+          rejectOpened(abortErr);
+          rejectClosed(abortErr);
+          return;
+        }
+        try{
+          ws = (protos !== undefined) ? new window.WebSocket(absWs, protos) : new window.WebSocket(absWs);
+          ws.binaryType = 'arraybuffer';
+        }catch(err){
+          rejectOpened(err);
+          rejectClosed(err);
+          return;
+        }
+        var onAbort = function(){
+          var err = new DOMException('The operation was aborted.', 'AbortError');
+          if(!openedSettled){ openedSettled = true; rejectOpened(err); }
+          if(!closedSettled){ closedSettled = true; rejectClosed(err); }
+          try{ if(ws.readyState < 2) ws.close(1000, 'aborted'); }catch(_){}
+        };
+        if(signal && typeof signal.addEventListener === 'function'){
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
+        var readable = new ReadableStream({
+          start: function(controller){
+            ws.addEventListener('message', function(ev){
+              try{ controller.enqueue(ev.data); }catch(_){}
+            });
+            ws.addEventListener('close', function(ev){
+              if(signal && typeof signal.removeEventListener === 'function') signal.removeEventListener('abort', onAbort);
+              try{ controller.close(); }catch(_){}
+              if(!closedSettled){
+                closedSettled = true;
+                resolveClosed({ closeCode: ev.code || 1005, reason: ev.reason || '' });
+              }
+            });
+            ws.addEventListener('error', function(){
+              var err = new Error('WebSocket connection error');
+              if(!openedSettled){ openedSettled = true; rejectOpened(err); }
+              try{ controller.error(err); }catch(_){}
+              if(!closedSettled){ closedSettled = true; rejectClosed(err); }
+            });
+          },
+          cancel: function(){
+            try{ if(ws.readyState < 2) ws.close(1000, 'stream cancelled'); }catch(_){}
+          }
+        });
+        var writable = new WritableStream({
+          write: function(chunk){
+            return new Promise(function(res, rej){
+              if(ws.readyState !== 1){ rej(new Error('WebSocket is not open')); return; }
+              ws.send(chunk);
+              if(ws.bufferedAmount <= 65536){ res(); return; }
+              var waitDrain = function(){
+                if(ws.readyState !== 1){ rej(new Error('WebSocket closed')); return; }
+                if(ws.bufferedAmount <= 65536){ res(); return; }
+                setTimeout(waitDrain, 16);
+              };
+              setTimeout(waitDrain, 16);
+            });
+          },
+          close: function(){
+            try{ if(ws.readyState < 2) ws.close(1000, ''); }catch(_){}
+          },
+          abort: function(){
+            try{ if(ws.readyState < 2) ws.close(1000, 'aborted'); }catch(_){}
+          }
+        });
+        ws.addEventListener('open', function(){
+          if(openedSettled) return;
+          openedSettled = true;
+          resolveOpened({
+            readable: readable,
+            writable: writable,
+            extensions: ws.extensions || '',
+            protocol: ws.protocol || ''
+          });
+        });
+      };
     }
   }catch(_){}
 
