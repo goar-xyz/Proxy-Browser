@@ -561,20 +561,31 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
     }
   }catch(_){}
 
-  // 2. Modern WebSocket API (RFC 6455, http/https/relative URLs, options.protocols, bfcache pagehide close & WebSocketStream)
+  // 2. Modern WebSocket API (WPT-aligned RFC 6455, http/https/relative URLs, options.protocols, pagehide bfcache & WebSocketStream)
   try{
     var _resolveWsUrl = function(wsUrl){
-      var raw = String(wsUrl || '');
-      if(/^wss?:\/\//i.test(raw)) return raw;
-      try{
-        var base = (typeof _activeBaseUrl === 'string' && _activeBaseUrl) ? _activeBaseUrl : BASE_URL;
-        return new URL(raw, base).href.replace(/^http/i, 'ws');
-      }catch(_){ return raw; }
+      var raw = String(wsUrl);
+      if(!raw) throw new DOMException("Failed to construct 'WebSocket': The URL '' is invalid.", 'SyntaxError');
+      if(/^(wss?|https?):\/\//i.test(raw)){
+        var parsedAbs = new URL(raw);
+        if(parsedAbs.hash) throw new DOMException("The URL contains a fragment identifier.", 'SyntaxError');
+        return parsedAbs.href.replace(/^http/i, 'ws');
+      }
+      var base = (typeof _activeBaseUrl === 'string' && _activeBaseUrl) ? _activeBaseUrl : BASE_URL;
+      var parsedRel = new URL(raw, base);
+      if(parsedRel.hash) throw new DOMException("The URL contains a fragment identifier.", 'SyntaxError');
+      return parsedRel.href.replace(/^http/i, 'ws');
     };
     var _openWebSockets = new Set();
     var _OrigWebSocket = window.WebSocket;
     if(_OrigWebSocket){
-      window.WebSocket = function(wsUrl, protocolsOrOpts){
+      window.WebSocket = function WebSocket(wsUrl, protocolsOrOpts){
+        if(!(this instanceof window.WebSocket)){
+          throw new TypeError("Failed to construct 'WebSocket': Please use the 'new' operator.");
+        }
+        if(arguments.length === 0){
+          throw new TypeError("Failed to construct 'WebSocket': 1 argument required, but only 0 present.");
+        }
         var absWs = _resolveWsUrl(wsUrl);
         var protos = protocolsOrOpts;
         if(protocolsOrOpts && typeof protocolsOrOpts === 'object' && !Array.isArray(protocolsOrOpts) && 'protocols' in protocolsOrOpts){
@@ -603,12 +614,24 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
 
     var _OrigWSS = window.WebSocketStream;
     if(_OrigWSS){
-      window.WebSocketStream = function(wsUrl, options){
+      window.WebSocketStream = function WebSocketStream(wsUrl, options){
+        if(!(this instanceof window.WebSocketStream)){
+          throw new TypeError("Failed to construct 'WebSocketStream': Please use the 'new' operator.");
+        }
+        if(arguments.length === 0){
+          throw new TypeError("Failed to construct 'WebSocketStream': 1 argument required, but only 0 present.");
+        }
         return new _OrigWSS(_resolveWsUrl(wsUrl), options);
       };
       window.WebSocketStream.prototype = _OrigWSS.prototype;
     }else if(_OrigWebSocket && typeof ReadableStream === 'function' && typeof WritableStream === 'function'){
-      window.WebSocketStream = function(wsUrl, options){
+      window.WebSocketStream = function WebSocketStream(wsUrl, options){
+        if(!(this instanceof window.WebSocketStream)){
+          throw new TypeError("Failed to construct 'WebSocketStream': Please use the 'new' operator.");
+        }
+        if(arguments.length === 0){
+          throw new TypeError("Failed to construct 'WebSocketStream': 1 argument required, but only 0 present.");
+        }
         options = options || {};
         var absWs = _resolveWsUrl(wsUrl);
         var protos = options.protocols;
@@ -621,9 +644,17 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
         this.closed = new Promise(function(res, rej){ resolveClosed = res; rejectClosed = rej; });
         this.close = function(closeInfo){
           closeInfo = closeInfo || {};
+          var code = closeInfo.closeCode;
+          var reason = closeInfo.reason !== undefined ? String(closeInfo.reason) : '';
+          if(code !== undefined && code !== 1000 && !(code >= 3000 && code <= 4999)){
+            throw new DOMException("Invalid close code: " + code, 'InvalidAccessError');
+          }
+          if(typeof TextEncoder === 'function' && new TextEncoder().encode(reason).length > 123){
+            throw new DOMException("Close reason exceeds 123 bytes.", 'SyntaxError');
+          }
           try{
             if(ws && ws.readyState < 2){
-              if(closeInfo.closeCode !== undefined) ws.close(closeInfo.closeCode, closeInfo.reason || '');
+              if(code !== undefined) ws.close(code, reason);
               else ws.close();
             }
           }catch(_){}
@@ -654,7 +685,11 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
         var readable = new ReadableStream({
           start: function(controller){
             ws.addEventListener('message', function(ev){
-              try{ controller.enqueue(ev.data); }catch(_){}
+              try{
+                var d = ev.data;
+                if(d instanceof ArrayBuffer) d = new Uint8Array(d);
+                controller.enqueue(d);
+              }catch(_){}
             });
             ws.addEventListener('close', function(ev){
               if(signal && typeof signal.removeEventListener === 'function') signal.removeEventListener('abort', onAbort);
@@ -679,6 +714,10 @@ function navInjectRuntime(BASE_URL,ORIGIN,IS_DESKTOP,INITIAL_COOKIES,INITIAL_STO
           write: function(chunk){
             return new Promise(function(res, rej){
               if(ws.readyState !== 1){ rej(new Error('WebSocket is not open')); return; }
+              if(typeof chunk !== 'string' && !(chunk instanceof ArrayBuffer) && !ArrayBuffer.isView(chunk)){
+                rej(new TypeError('WebSocketStream chunk must be a string or BufferSource'));
+                return;
+              }
               ws.send(chunk);
               if(ws.bufferedAmount <= 65536){ res(); return; }
               var waitDrain = function(){
