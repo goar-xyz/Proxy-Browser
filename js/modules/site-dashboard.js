@@ -369,6 +369,39 @@
     };
   }
 
+
+  function formatConnectionDetails(cert, upgradedHttps) {
+    const isSecure = Boolean(cert || upgradedHttps || /^https:\/\//i.test(_state.url));
+    const protocol = (cert && cert.protocol) || (isSecure ? "TLS" : "HTTP");
+    const issuer = (cert && cert.issuer) || "";
+    return {
+      secure: isSecure,
+      upgradedHttps: Boolean(upgradedHttps),
+      protocol,
+      issuer,
+      summary: isSecure
+        ? (upgradedHttps ? `Encrypted (${protocol}, upgraded to HTTPS)` : `Encrypted (${protocol})`)
+        : "Not encrypted (HTTP)"
+    };
+  }
+
+  function onChangeConsentManaged(status) {
+    _state.cookiePromptManagementStatus = status || null;
+    _emit();
+  }
+
+  function createToggleReportState() {
+    let stage = "idle"; // idle -> prompt -> sent | dismissed
+    let lastDomain = "";
+    return {
+      getState: () => ({ stage, lastDomain }),
+      onProtectionDisabled: (domain) => { lastDomain = String(domain || ""); stage = "prompt"; },
+      markSent: () => { stage = "sent"; },
+      dismiss: () => { stage = "dismissed"; },
+      reset: () => { stage = "idle"; lastDomain = ""; }
+    };
+  }
+
   PB.SiteDashboard = {
     removeTLD,
     normalizeCompanyName,
@@ -390,6 +423,9 @@
     getSitePermissions,
     setSitePermission,
     getFireSummary,
+    formatConnectionDetails,
+    onChangeConsentManaged,
+    createToggleReportState,
     recordBreakageReport,
     openBreakageDialog
   };

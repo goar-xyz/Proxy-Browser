@@ -155,6 +155,72 @@
     return count;
   }
 
+
+  function autoFocusFrame(iframe, opts = {}) {
+    if (!iframe || typeof requestAnimationFrame !== "function") return () => {};
+    const maxAttempts = Number(opts.maxAttempts) || 1000;
+    let attempt = 0;
+    let rafId = 0;
+    function check() {
+      let doc = null;
+      try { doc = iframe.contentDocument; } catch (_) { return; }
+      if (!doc || attempt > maxAttempts) return;
+      attempt += 1;
+      const video = doc.body && doc.body.querySelector("#player video, video");
+      if (!video) {
+        rafId = requestAnimationFrame(check);
+        return;
+      }
+      try { video.focus(); } catch (_) {}
+      if (typeof document !== "undefined" && document.body) {
+        document.body.dataset.videoState = "loaded+focussed";
+      }
+    }
+    rafId = requestAnimationFrame(check);
+    return () => { if (rafId) cancelAnimationFrame(rafId); };
+  }
+
+  function watchTitle(iframe, onTitle) {
+    if (!iframe || typeof onTitle !== "function") return () => {};
+    let doc = null, win = null;
+    try { doc = iframe.contentDocument; win = iframe.contentWindow; } catch (_) { return () => {}; }
+    if (!doc) return () => {};
+    const clean = (t) => String(t || "").replace(/\s*-\s*YouTube\s*$/i, "").trim();
+    if (doc.title) {
+      const v = clean(doc.title);
+      if (v) onTitle(v);
+    }
+    const titleEl = doc.querySelector("title");
+    if (win && win.MutationObserver && titleEl) {
+      const obs = new win.MutationObserver((muts) => {
+        for (const m of muts) {
+          const v = clean(m.target.textContent);
+          if (v) onTitle(v);
+        }
+      });
+      obs.observe(titleEl, { childList: true });
+      return () => obs.disconnect();
+    }
+    return () => {};
+  }
+
+  function attachErrorLinkCapture(root, onFallback) {
+    const target = root || (typeof document !== "undefined" ? document : null);
+    if (!target || typeof target.addEventListener !== "function" || typeof onFallback !== "function") {
+      return () => {};
+    }
+    const handler = (ev) => {
+      const a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
+      if (!a) return;
+      if (a.href && /emb_err_woyt|youtube\.com\/watch/i.test(a.href)) {
+        ev.preventDefault();
+        onFallback(a.href);
+      }
+    };
+    target.addEventListener("click", handler, true);
+    return () => target.removeEventListener("click", handler, true);
+  }
+
   PB.PrivatePlayer = {
     VIDEO_ID_RE,
     parseTimestamp,
@@ -164,7 +230,10 @@
     injectPipStyles,
     createFocusMode,
     clearTrackingStorage,
-    rewriteWatchLinks
+    rewriteWatchLinks,
+    autoFocusFrame,
+    watchTitle,
+    attachErrorLinkCapture
   };
 
   if (typeof module !== "undefined" && module.exports) {
