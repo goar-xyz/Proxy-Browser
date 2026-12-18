@@ -922,3 +922,135 @@ body.wv-fullscreen #bottombar{display:none !important;}
 .pb-sd-row-sub{font-size:12px;opacity:.72;margin-block-start:2px}
 .pb-sd-primary-btn{margin-block:12px;padding-block:8px;padding-inline:18px;border-radius:18px;border:none;background:var(--accent,#8ab4f8);color:#202124;font-weight:600;cursor:pointer}
 .pb-pp-frame{display:block;inline-size:100%;aspect-ratio:16/9;border:0;background:#000}
+
+/* DDG Design System Polish (from base.css & popup.css tokens) */
+:root {
+  --ddg-blue-30: #7295f6;
+  --ddg-blue-50: #3969ef;
+  --ddg-blue-60: #2b55ca;
+  --ddg-bg-dark: #111111;
+  --ddg-surface-dark: #222222;
+  --ddg-surface-2-dark: #333333;
+  --bg: var(--ddg-bg-dark);
+  --surface: var(--ddg-surface-dark);
+  --surface-2: var(--ddg-surface-2-dark);
+  --accent: var(--ddg-blue-30);
+  --border: rgba(255, 255, 255, 0.12);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f5f5;
+    --surface: #ffffff;
+    --surface-2: #eeeeee;
+    --accent: var(--ddg-blue-50);
+    --border: rgba(0, 0, 0, 0.10);
+  }
+}
+
+/* Home page & clean non-trailing link cards */
+#home {
+  background: var(--bg);
+}
+#home-search {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  padding: 12px 16px;
+}
+#home-search:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+#shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 10px;
+  width: 100%;
+  max-width: 540px;
+}
+.shortcut {
+  min-width: 0;
+  padding: 12px 6px;
+  border-radius: 14px;
+  background: transparent;
+  border: 1px solid transparent;
+  text-decoration: none;
+}
+.shortcut:hover {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.shortcut-label, .shortcut > span, .shortcut > div:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Search result links — clean single-line URLs, zero trailing overflow */
+#deep-results-wrap {
+  width: 100%;
+  max-width: 640px;
+}
+#deep-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#deep-results-list a,
+.deep-result-card,
+.deep-result {
+  display: block;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  text-decoration: none;
+  overflow: hidden;
+  transition: background .15s ease, border-color .15s ease;
+}
+#deep-results-list a:hover,
+.deep-result-card:hover,
+.deep-result:hover {
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+.deep-result-url,
+.deep-result-cite,
+#deep-results-list cite {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  opacity: 0.72;
+  font-style: normal;
+}
+.deep-result-title,
+#deep-results-list h3,
+#deep-results-list h4 {
+  margin: 2px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deep-result-snippet,
+#deep-results-list p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
