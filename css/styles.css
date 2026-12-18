@@ -906,3 +906,19 @@ body.wv-fullscreen #bottombar{display:none !important;}
 .pb-perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border, rgba(255,255,255,.08)); }
 .pb-perm-row:last-child { border-bottom: none; }
 @media (prefers-reduced-motion: reduce) { .pb-subview-enter { animation: none !important; } }
+
+/* Multi-screen Site Protection Dashboard & Private Player modals (RTL-safe logical properties) */
+.pb-sd-dialog,.pb-pp-dialog{padding:0;border:1px solid var(--border,rgba(255,255,255,.14));border-radius:20px;background:var(--surface,#202124);color:var(--fg,#e8eaed);box-shadow:0 20px 56px rgba(0,0,0,.5);font:14px/1.45 system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+.pb-sd-dialog{width:min(380px,calc(100vw - 24px));max-height:80dvh}
+.pb-pp-dialog{width:min(920px,calc(100vw - 16px));background:#000}
+.pb-sd-dialog::backdrop,.pb-pp-dialog::backdrop{background:rgba(0,0,0,.6)}
+.pb-sd-header,.pb-pp-bar{display:flex;align-items:center;gap:8px;padding-block:12px;padding-inline:16px;border-block-end:1px solid var(--border,rgba(255,255,255,.1))}
+.pb-sd-title,.pb-pp-title{flex:1;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-sd-icon-btn{inline-size:32px;block-size:32px;border-radius:50%;border:none;background:transparent;color:inherit;font-size:18px;cursor:pointer;display:grid;place-items:center}
+.pb-sd-body{padding-block:8px;padding-inline:12px;overflow-y:auto;max-height:calc(80dvh - 60px)}
+.pb-sd-row{display:flex;flex-direction:column;align-items:flex-start;inline-size:100%;text-align:start;padding-block:12px;padding-inline:10px;border:none;border-radius:12px;background:transparent;color:inherit;cursor:pointer}
+.pb-sd-row:hover{background:rgba(255,255,255,.06)}
+.pb-sd-row-label{font-weight:500}
+.pb-sd-row-sub{font-size:12px;opacity:.72;margin-block-start:2px}
+.pb-sd-primary-btn{margin-block:12px;padding-block:8px;padding-inline:18px;border-radius:18px;border:none;background:var(--accent,#8ab4f8);color:#202124;font-weight:600;cursor:pointer}
+.pb-pp-frame{display:block;inline-size:100%;aspect-ratio:16/9;border:0;background:#000}

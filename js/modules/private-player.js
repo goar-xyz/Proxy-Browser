@@ -221,6 +221,68 @@
     return () => target.removeEventListener("click", handler, true);
   }
 
+
+  function openModal(input, opts = {}) {
+    if (typeof document === "undefined") return null;
+    const embedUrl = buildEmbedUrl(input, opts);
+    if (!embedUrl) return null;
+    const existing = document.getElementById("pb-private-player-dialog");
+    if (existing) existing.remove();
+
+    const dlg = document.createElement("dialog");
+    dlg.id = "pb-private-player-dialog";
+    dlg.className = "pb-pp-dialog";
+    dlg.setAttribute("role", "dialog");
+    dlg.setAttribute("aria-modal", "true");
+    dlg.setAttribute("aria-label", "Private Video Player");
+
+    const bar = document.createElement("div");
+    bar.className = "pb-pp-bar pb-focus-hide";
+    const titleEl = document.createElement("div");
+    titleEl.className = "pb-pp-title";
+    titleEl.textContent = "Private Player";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "pb-sd-icon-btn";
+    closeBtn.setAttribute("aria-label", "Close player");
+    closeBtn.textContent = "\u00D7";
+
+    bar.appendChild(titleEl);
+    bar.appendChild(closeBtn);
+
+    const frame = document.createElement("iframe");
+    frame.src = embedUrl;
+    frame.className = "pb-pp-frame";
+    frame.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = "no-referrer";
+
+    const focusCtl = createFocusMode(dlg);
+    let stopFocus = () => {};
+    let stopTitle = () => {};
+    frame.addEventListener("load", () => {
+      try { if (frame.contentDocument) injectPipStyles(frame.contentDocument); } catch (_) {}
+      stopFocus = autoFocusFrame(frame);
+      stopTitle = watchTitle(frame, (t) => { titleEl.textContent = t; });
+    });
+
+    const cleanup = () => {
+      focusCtl.destroy();
+      stopFocus();
+      stopTitle();
+      clearTrackingStorage();
+      dlg.remove();
+    };
+    closeBtn.onclick = () => { dlg.close(); cleanup(); };
+    dlg.addEventListener("cancel", cleanup);
+
+    dlg.appendChild(bar);
+    dlg.appendChild(frame);
+    document.body.appendChild(dlg);
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    return dlg;
+  }
+
   PB.PrivatePlayer = {
     VIDEO_ID_RE,
     parseTimestamp,
@@ -233,7 +295,8 @@
     rewriteWatchLinks,
     autoFocusFrame,
     watchTitle,
-    attachErrorLinkCapture
+    attachErrorLinkCapture,
+    openModal
   };
 
   if (typeof module !== "undefined" && module.exports) {

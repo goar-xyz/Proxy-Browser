@@ -402,6 +402,190 @@
     };
   }
 
+
+  // Configurable telemetry & remote breakage endpoint (local-only until configured)
+  const _config = { telemetryEndpoint: "", reportEndpoint: "" };
+  const _telemetrySpans = [];
+  const _i18n = { locale: "en", dir: "ltr", strings: {} };
+
+  function configure(opts = {}) {
+    if (typeof opts.telemetryEndpoint === "string") _config.telemetryEndpoint = opts.telemetryEndpoint.trim();
+    if (typeof opts.reportEndpoint === "string") _config.reportEndpoint = opts.reportEndpoint.trim();
+    return { ..._config };
+  }
+
+  function setLocale(locale, dir, strings) {
+    if (locale) _i18n.locale = String(locale);
+    _i18n.dir = dir === "rtl" ? "rtl" : "ltr";
+    if (strings && typeof strings === "object") _i18n.strings = { ...strings };
+    _emit();
+  }
+
+  function t(key, fallback) {
+    return Object.prototype.hasOwnProperty.call(_i18n.strings, key) ? _i18n.strings[key] : (fallback || key);
+  }
+
+  function emitTelemetrySpan(name, data = {}) {
+    const span = {
+      name: String(name || ""),
+      timestamp: Date.now(),
+      durationMs: Number(data.durationMs) || 0,
+      meta: data.meta && typeof data.meta === "object" ? data.meta : {}
+    };
+    _telemetrySpans.push(span);
+    if (_telemetrySpans.length > 100) _telemetrySpans.shift();
+    if (_config.telemetryEndpoint && typeof fetch === "function") {
+      try {
+        fetch(_config.telemetryEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(span),
+          keepalive: true
+        }).catch(() => {});
+      } catch (_) {}
+    }
+    return span;
+  }
+
+  function getTelemetrySpans() {
+    return _telemetrySpans.slice();
+  }
+
+  // Turnkey multi-screen Site Protection Dashboard (Overview, Connection, Trackers, Permissions, Clear Data)
+  function openDashboard(initialScreen = "overview") {
+    if (typeof document === "undefined") return null;
+    const existing = document.getElementById("pb-site-dashboard-dialog");
+    if (existing) existing.remove();
+
+    const dlg = document.createElement("dialog");
+    dlg.id = "pb-site-dashboard-dialog";
+    dlg.className = "pb-sd-dialog";
+    dlg.dir = _i18n.dir;
+    dlg.setAttribute("role", "dialog");
+    dlg.setAttribute("aria-modal", "true");
+    dlg.setAttribute("aria-label", t("dashboardTitle", "Site Protection & Info"));
+
+    let screen = initialScreen;
+
+    const render = () => {
+      const snap = getSnapshot();
+      const conn = formatConnectionDetails(snap.certificate, snap.upgradedHttps);
+      const entities = getEntityBreakdown(12);
+      const perms = getSitePermissions(snap.domain);
+      const fire = getFireSummary({ clearHistory: false, openTabs: false, site: snap.domain });
+      dlg.innerHTML = "";
+
+      const hdr = document.createElement("div");
+      hdr.className = "pb-sd-header";
+      const hTitle = document.createElement("div");
+      hTitle.className = "pb-sd-title";
+      hTitle.textContent = screen === "overview"
+        ? (snap.domain && snap.domain !== "unknown" ? snap.domain : t("dashboardTitle", "Site Protection & Info"))
+        : t("screen_" + screen, screen.charAt(0).toUpperCase() + screen.slice(1));
+      if (screen !== "overview") {
+        const back = document.createElement("button");
+        back.type = "button";
+        back.className = "pb-sd-icon-btn";
+        back.setAttribute("aria-label", "Back");
+        back.textContent = "\u2190";
+        back.onclick = () => { screen = "overview"; render(); };
+        hdr.appendChild(back);
+      }
+      hdr.appendChild(hTitle);
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "pb-sd-icon-btn";
+      closeBtn.setAttribute("aria-label", "Close");
+      closeBtn.textContent = "\u00D7";
+      closeBtn.onclick = () => { dlg.close(); dlg.remove(); };
+      hdr.appendChild(closeBtn);
+      dlg.appendChild(hdr);
+
+      const body = document.createElement("div");
+      body.className = "pb-sd-body pb-subview-enter";
+
+      const addRow = (label, sub, onClick) => {
+        const btn = document.createElement(onClick ? "button" : "div");
+        if (onClick) { btn.type = "button"; btn.onclick = onClick; }
+        btn.className = "pb-sd-row";
+        const l = document.createElement("div");
+        l.className = "pb-sd-row-label";
+        l.textContent = label;
+        btn.appendChild(l);
+        if (sub) {
+          const s = document.createElement("div");
+          s.className = "pb-sd-row-sub";
+          s.textContent = sub;
+          btn.appendChild(s);
+        }
+        body.appendChild(btn);
+      };
+
+      if (screen === "overview") {
+        addRow(t("connection", "Connection"), conn.summary, () => { screen = "connection"; render(); });
+        addRow(
+          t("trackers", "Trackers & Entities"),
+          `${snap.requestDetails.blocked.requestCount} blocked · ${snap.requestDetails.all.entitiesCount} entities`,
+          () => { screen = "trackers"; render(); }
+        );
+        addRow(t("permissions", "Site Permissions"), "Camera, microphone, location, notifications", () => { screen = "permissions"; render(); });
+        addRow(t("clearData", "Clear Site Data"), fire.text, () => { screen = "fire"; render(); });
+        addRow(t("reportSite", "Report Broken Site"), `${snap.breakageReportCount} local report(s)`, () => {
+          dlg.close(); dlg.remove();
+          openBreakageDialog({ url: snap.url });
+        });
+      } else if (screen === "connection") {
+        addRow("Status", conn.summary);
+        addRow("Protocol", conn.protocol);
+        if (conn.issuer) addRow("Issuer", conn.issuer);
+        addRow("HTTPS Upgrade", conn.upgradedHttps ? "Yes" : "No");
+      } else if (screen === "trackers") {
+        if (!entities.length) {
+          addRow("No blocked third-party entities yet", "Load pages through the proxy to populate.");
+        } else {
+          entities.forEach((e) => addRow(e.displayName, `${e.requestCount} request(s)`));
+        }
+      } else if (screen === "permissions") {
+        ["camera", "microphone", "geolocation", "notifications"].forEach((pid) => {
+          const row = document.createElement("div");
+          row.className = "pb-perm-row";
+          const lbl = document.createElement("span");
+          lbl.textContent = pid.charAt(0).toUpperCase() + pid.slice(1);
+          const sel = document.createElement("select");
+          sel.setAttribute("aria-label", pid + " permission");
+          DEFAULT_PERM_OPTIONS.forEach((o) => {
+            const opt = document.createElement("option");
+            opt.value = o.id;
+            opt.textContent = o.title;
+            if ((perms[pid] || "ask") === o.id) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.onchange = () => setSitePermission(snap.domain, pid, sel.value);
+          row.appendChild(lbl);
+          row.appendChild(sel);
+          body.appendChild(row);
+        });
+      } else if (screen === "fire") {
+        addRow("Summary", fire.text);
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "pb-sd-primary-btn";
+        go.textContent = "Done";
+        go.onclick = () => { screen = "overview"; render(); };
+        body.appendChild(go);
+      }
+
+      dlg.appendChild(body);
+    };
+
+    dlg.addEventListener("cancel", () => dlg.remove());
+    document.body.appendChild(dlg);
+    render();
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    emitTelemetrySpan("siteDashboard.open", { meta: { screen: initialScreen } });
+    return dlg;
+  }
+
   PB.SiteDashboard = {
     removeTLD,
     normalizeCompanyName,
@@ -426,6 +610,12 @@
     formatConnectionDetails,
     onChangeConsentManaged,
     createToggleReportState,
+    configure,
+    setLocale,
+    t,
+    emitTelemetrySpan,
+    getTelemetrySpans,
+    openDashboard,
     recordBreakageReport,
     openBreakageDialog
   };

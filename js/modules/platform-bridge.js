@@ -46,6 +46,41 @@
     return PLATFORM_FEATURES[p] || PLATFORM_FEATURES.browser;
   }
 
+
+  // Zero-dependency strict boundary schema validator (replaces Zod bundle overhead)
+  const MESSAGE_SCHEMAS = Object.freeze({
+    setPermission: { domain: "string", id: "string", value: ["ask", "allow", "deny"] },
+    setProtection: { domain: "string", enabled: "boolean" },
+    submitBrokenSiteReport: { url: "string", category: "string", description: "string?" },
+    telemetrySpan: { name: "string", durationMs: "number?", meta: "object?" },
+    openUrl: { url: "string" }
+  });
+
+  function validatePayload(method, params) {
+    const schema = MESSAGE_SCHEMAS[method];
+    if (!schema) return { ok: true, value: params || {} };
+    if (!params || typeof params !== "object") {
+      return { ok: false, error: `Invalid payload for ${method}: expected object` };
+    }
+    for (const [k, rule] of Object.entries(schema)) {
+      const val = params[k];
+      if (Array.isArray(rule)) {
+        if (!rule.includes(val)) return { ok: false, error: `Invalid ${method}.${k}: expected one of ${rule.join("|")}` };
+      } else {
+        const optional = rule.endsWith("?");
+        const expected = optional ? rule.slice(0, -1) : rule;
+        if (val === undefined || val === null) {
+          if (!optional) return { ok: false, error: `Missing required ${method}.${k}` };
+          continue;
+        }
+        if (expected === "object" ? (typeof val !== "object" || Array.isArray(val)) : typeof val !== expected) {
+          return { ok: false, error: `Invalid ${method}.${k}: expected ${expected}` };
+        }
+      }
+    }
+    return { ok: true, value: params };
+  }
+
   function createMessageTransport(opts = {}) {
     const handlerName = String(opts.handlerName || "PBBridge");
     const win = opts.window || (typeof window !== "undefined" ? window : null);
@@ -59,7 +94,9 @@
     }
 
     function send(method, params = {}) {
-      const payload = { method: String(method || ""), params };
+      const check = validatePayload(String(method || ""), params);
+      if (!check.ok) return { ok: false, transport: detectKind(), error: check.error };
+      const payload = { method: String(method || ""), params: check.value };
       const kind = detectKind();
       try {
         if (kind === "android") {
@@ -114,6 +151,8 @@
 
   PB.PlatformBridge = {
     callWithRetry,
+    MESSAGE_SCHEMAS,
+    validatePayload,
     detectPlatform,
     PLATFORM_FEATURES,
     getPlatformFeatures,
