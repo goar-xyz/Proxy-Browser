@@ -108,6 +108,20 @@ const HarTrafficRecorder = window.HarTrafficRecorder = {
         }
       };
       this.entries.push(entry);
+      if(window.PB && PB.SiteDashboard && typeof PB.SiteDashboard.recordRequest === 'function'){
+        try{
+          const reqUrl = String(info.url || '');
+          let reqHost = '', pageHost = '';
+          try { reqHost = new URL(reqUrl).hostname.replace(/^www\./i,''); } catch(_) {}
+          try { pageHost = (window.PB && PB.SiteDashboard.getSnapshot().domain) || ''; } catch(_) {}
+          const isBlocked = Boolean(info.blocked || Number(info.status) === 0);
+          const isFirstParty = Boolean(reqHost && pageHost && (reqHost === pageHost || reqHost.endsWith('.' + pageHost)));
+          PB.SiteDashboard.recordRequest({
+            url: reqUrl,
+            state: isBlocked ? { blocked: {} } : { allowed: { reason: isFirstParty ? 'firstParty' : 'otherThirdParty' } }
+          });
+        }catch(_){}
+      }
       if(this.entries.length > this.maxEntries){
         this.entries.shift();
       }

@@ -892,3 +892,10 @@ body.wv-fullscreen #bottombar{display:none !important;}
     -webkit-app-region: no-drag;
   }
 }
+
+/* Focus mode idle chrome fade & reduced-motion safety */
+.pb-focus-idle .pb-focus-hide { opacity: 0 !important; pointer-events: none !important; transition: opacity .25s ease; }
+.pb-ripple { position: relative; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .pb-focus-idle .pb-focus-hide, .pb-ripple { transition: none !important; animation: none !important; }
+}

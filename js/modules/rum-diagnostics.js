@@ -251,6 +251,13 @@ PB.register('Diagnostics', {
     if(v.inp != null) parts.push(`INP ${v.inp}ms`);
     parts.push(`Errors ${this.errors.length}`);
     parts.push(`Blank guards ${this.blankEvents.length}`);
+    if(PB.SiteDashboard && typeof PB.SiteDashboard.getSnapshot === 'function'){
+      const sd = PB.SiteDashboard.getSnapshot();
+      const blk = sd.requestDetails && sd.requestDetails.blocked ? sd.requestDetails.blocked.requestCount : 0;
+      const ent = sd.requestDetails && sd.requestDetails.all ? sd.requestDetails.all.entitiesCount : 0;
+      if(ent > 0 || blk > 0) parts.push(`Entities ${ent} · Blocked ${blk}`);
+      if(sd.breakageReportCount > 0) parts.push(`Reports ${sd.breakageReportCount}`);
+    }
     el.textContent = parts.join(' · ');
   }
 });

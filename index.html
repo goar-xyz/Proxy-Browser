@@ -531,6 +531,13 @@
         <button class="btn btn-sm" id="dev-diagnostics-clear" type="button" onclick="if(window.PB&&PB.Diagnostics)PB.Diagnostics.clear()">Reset</button>
       </div>
       <div class="row">
+        <div class="label">
+          <div class="label-title">Site Protection &amp; Breakage Report</div>
+          <div class="label-sub">Log broken site details locally (no external telemetry)</div>
+        </div>
+        <button class="btn btn-sm" id="dev-breakage-btn" type="button" onclick="if(window.PB&&PB.SiteDashboard)PB.SiteDashboard.openBreakageDialog()">Report</button>
+      </div>
+      <div class="row">
         <div class="label"><div class="label-title">Hide Developer Section</div><div class="label-sub">Tap About Browser 5 times to unlock again</div></div>
         <button class="btn btn-sm" id="dev-lock-btn" type="button">Hide</button>
       </div>
@@ -908,6 +915,9 @@
   <script src="./js/modules/popup-manager.js"></script>
   <script src="./js/modules/ask-gemini.js"></script>
   <script src="./js/modules/page-tools.js"></script>
+  <script src="./js/modules/intl-polyfill.js"></script>
+  <script src="./js/modules/private-player.js"></script>
+  <script src="./js/modules/site-dashboard.js"></script>
   <script src="./js/boot.js"></script>
 
 </body>
