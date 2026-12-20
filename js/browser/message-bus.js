@@ -588,7 +588,15 @@ DOM.url.addEventListener('input',()=>updateOmniboxSuggestions(DOM.url.value));
 function normalizeUrl(url){
   url=(url||'').trim();
   if(!url)return '';
-  if(!/^[a-z][a-z0-9+.-]*:/i.test(url)){
+  const nestedAllowed=/^(?:view-source|blob|data|javascript|mailto):/i;
+  if(!nestedAllowed.test(url)){
+    const emb=url.match(/\S+(https?:\/\/\S+)/i);
+    if(emb&&!/^https?:\/\//i.test(url)){
+      url=emb[1];
+    }
+  }
+  const knownScheme=/^(?:https?|about|blob|data|javascript|mailto|view-source|chrome|edge|file|wss?|ftp):/i;
+  if(!knownScheme.test(url)){
     if(url.includes('.')&&!/\s/.test(url))url='https://'+url;
     else url=state.settings.search+encodeURIComponent(url);
   }
@@ -621,7 +629,7 @@ const DEFAULT_SHORTCUTS=[
   {label:'YouTube',url:'https://m.youtube.com'},
   {label:'Hacker News',url:'https://news.ycombinator.com'}
 ];
-function renderShortcuts(){if(DOM.shortcuts)DOM.shortcuts.style.display='none';return;
+function renderShortcuts(){if(!DOM.shortcuts)return;DOM.shortcuts.style.display='';
   DOM.shortcuts.innerHTML='';
   DEFAULT_SHORTCUTS.forEach(s=>{
     const el=document.createElement('div');

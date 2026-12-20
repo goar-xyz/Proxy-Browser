@@ -64,6 +64,7 @@ async function init(){
   })();
   PB.CapacitorBridge.init();
   if(PB.AndroidBridge) PB.AndroidBridge.init();
+  if(PB.WebAuthnBridge) PB.WebAuthnBridge.init();
   if(PB.IntlPolyfill) PB.IntlPolyfill.ensurePolyfill('./js/modules/intl-locale-polyfill.js').catch(()=>{});
   if(PB.Diagnostics) PB.Diagnostics.init();
   if(PB.SiteDashboard) PB.SiteDashboard.onChange(()=>{ if(PB.Diagnostics && PB.Diagnostics.updateUI) PB.Diagnostics.updateUI(); });
