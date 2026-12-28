@@ -4,6 +4,17 @@
 async function loadProxyList(){
   const urls = [];
   const metaMap = new Map();
+  const cleanUri = (u) => {
+    if (!u) return '';
+    u = String(u).trim();
+    // strip any junk prefix before the scheme
+    const m = u.match(/(https?|socks4a?|socks5h?):\/\/\S+/i);
+    if (m) u = m[0];
+    // ensure valid host:port form
+    if (!/^\w+:\/\/[\d.]+:\d+/.test(u)) return '';
+    return u;
+  };
+
   try{
     let r = await fetch('https://cdn.jsdelivr.net/gh/goar-xyz/Proxy@main/data/live/live.json', { cache: 'no-store' }).catch(() => null);
     if(!r || !r.ok) r = await fetch(atob('aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2dvYXIteHl6L1Byb3h5L21haW4vZGF0YS9saXZlL2xpdmUuanNvbg=='), { cache: 'no-store' }).catch(() => null);
@@ -64,7 +75,7 @@ async function loadProxyList(){
         selected.forEach(({ x, uri }) => {
           const cc = (x.countryCode || 'XX').toUpperCase();
           const cm = (typeof COUNTRY_META !== 'undefined' && COUNTRY_META[cc]) || null;
-          urls.push(uri);
+          const c = cleanUri(uri); if(c) urls.push(c);
           metaMap.set(uri, {
             cc,
             country: x.country || (cm && cm.name) || cc,
@@ -106,18 +117,16 @@ async function loadProxyList(){
   }
 
   if(urls.length){
-    const isUr = (u) => !!(window.PB && PB.URNetwork && PB.URNetwork.isUrProxyUrl(u));
-    const existingUr = (state.proxyList || []).filter(isUr);
     const existingLoc = (state.proxyList || []).filter(u => String(u).startsWith('loc:'));
-    state.proxyList = existingUr.concat(urls).concat(existingLoc);
+    state.proxyList = urls.concat(existingLoc);
     metaMap.forEach((m, u) => {
       state.proxyMeta.set(u, m);
       if(typeof state.proxyResults !== 'undefined'){
         state.proxyResults.set(u, { ok: true, ping: m.latencyMs || 150 });
       }
     });
-    if(!isUr(state.activeProxy) && (!state.activeProxy || String(state.activeProxy).startsWith('loc:') || !state.proxyList.includes(state.activeProxy))){
-      state.activeProxy = existingUr[0] || urls[0];
+    if(!state.activeProxy || String(state.activeProxy).startsWith('loc:') || !state.proxyList.includes(state.activeProxy)){
+      state.activeProxy = urls[0];
       store.set('s.activeproxy', state.activeProxy);
     }
     updateProxyDropdown();
